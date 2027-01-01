@@ -1,0 +1,35 @@
+fullnameOverride: ""
+replicaCount: 1
+
+image:
+  # `ref` is a complete image reference and wins over the fields below.
+  ref: ""
+  registry: ""
+  repository: ghcr.io/containers/kubernetes-mcp-server
+  tag: v0.2.0
+  digest: sha256:5df586e2c7ced2a3125f6e78923388d80b69de0a2ad1470325b05318f12725bd
+  pullPolicy: Always
+
+toolsets: core
+# --read-only turns off write tools server-wide; actual write access is bounded by RBAC below.
+readOnly: true
+
+serviceAccount:
+  name: ""
+
+rbac:
+  # Cluster-scoped object names default to <global.clusterName>-kubernetes-mcp[-write].
+  clusterRoleName: ""
+  writeRoleName: ""
+  # Namespaces (which must exist) where the service account may create/update/patch/delete pods,
+  # deployments and replicasets. Only meaningful with readOnly=false.
+  writeNamespaces: []
+
+resources:
+  requests: { cpu: 50m, memory: 64Mi }
+  limits: { cpu: 250m, memory: 128Mi }
+
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

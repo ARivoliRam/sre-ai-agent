@@ -1,0 +1,17 @@
+recipes:
+  - name: demo-api-memory
+    mode: pr
+    match:
+      failure_families: [oom]
+      namespaces: [tars-demo]
+      workloads: [demo-api]
+    paths:
+      allow: [examples/github-demo/deployment.yaml]
+    max_files: 1
+    max_changed_lines: 2
+    quantity:
+      resource: memory
+      key_patterns: [memory]
+      max_factor: 2
+      absolute_max: 256Mi
+    instructions: Raise only the demo-api memory limit from 128Mi to 256Mi. If already changed, stop.

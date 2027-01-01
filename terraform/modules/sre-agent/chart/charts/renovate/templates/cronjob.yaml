@@ -1,0 +1,155 @@
+{{- $c := .Values.config -}}
+{{- $g := .Values.global.renovate -}}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "sre-agent.name" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "sre-agent.labels" . | nindent 4 }}
+spec:
+  schedule: {{ required "global.renovate.schedule is required (a cron expression, UTC)" $g.schedule | quote }}
+  timeZone: Etc/UTC
+  # A run that is still going when the next one is due is skipped, never doubled.
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: {{ .Values.activeDeadlineSeconds }}
+      ttlSecondsAfterFinished: 604800
+      template:
+        metadata:
+          labels:
+            {{- include "sre-agent.selectorLabels" . | nindent 12 }}
+          annotations:
+            checksum/config: {{ include "renovate.config" . | sha256sum }}
+            {{- with .Values.podAnnotations }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+        spec:
+          restartPolicy: Never
+          serviceAccountName: {{ include "renovate.serviceAccountName" . }}
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 12021
+            runAsGroup: 0
+            {{- include "sre-agent.podSecurityContext" . | nindent 12 }}
+          {{- include "sre-agent.imagePullSecrets" . | nindent 10 }}
+          {{- include "sre-agent.scheduling" . | nindent 10 }}
+          {{- if and $g.scopeFromRunbook .Values.global.incidentEngine.enabled }}
+          # Reads the dependency update runbook from the incident engine and writes the per-repository scope config.js applies. A failure is
+          # recorded, not hidden: config.js stops the run on it.
+          initContainers:
+            - name: scope
+              image: {{ include "sre-agent.image" (dict "root" . "image" .Values.image) | quote }}
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+              command: ["node", "-e"]
+              args:
+                - |
+                  const fs = require('fs');
+                  const project = process.env.RENOVATE_PROJECT;
+                  const done = (o) => fs.writeFileSync('/scope/scope.json', JSON.stringify(o));
+                  fetch(process.env.SCOPE_URL, { signal: AbortSignal.timeout(10000) })
+                    .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+                    .then((b) => {
+                      const scopes = (b.scopes || []).filter((s) => s.managers && s.managers.length);
+                      if (!scopes.length) return done({ status: 'none' });
+                      done({ status: 'ok', repositories: scopes.map((s) => {
+                        const e = { repository: project + '/' + s.repository, enabledManagers: s.managers };
+                        const p = s.paths || {};
+                        if ((p.include || []).length) e.includePaths = p.include;
+                        if ((p.exclude || []).length) e.ignorePaths = p.exclude;
+                        if (s.branch) e.baseBranchPatterns = [s.branch];
+                        return e;
+                      }) });
+                    })
+                    .catch((e) => done({ status: 'unavailable', error: String(e).slice(0, 200) }));
+              env:
+                - name: SCOPE_URL
+                  value: {{ printf "http://incident-engine.%s.svc.cluster.local:%v/v1/dependency-scope" .Release.Namespace .Values.global.incidentEngine.port | quote }}
+                - name: RENOVATE_PROJECT
+                  value: {{ required "renovate.config.project is required" $c.project | quote }}
+              resources:
+                requests: { cpu: 50m, memory: 128Mi, ephemeral-storage: 16Mi }
+                limits: { cpu: 200m, memory: 256Mi, ephemeral-storage: 64Mi }
+              volumeMounts:
+                - name: scope
+                  mountPath: /scope
+          {{- end }}
+          containers:
+            - name: renovate
+              image: {{ include "sre-agent.image" (dict "root" . "image" .Values.image) | quote }}
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              # Not read-only: Renovate installs the tools a manager needs (for example Terraform) at run time and keeps its working copies in /tmp.
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+              env:
+                - name: RENOVATE_CONFIG_FILE
+                  value: /etc/renovate/config.js
+                - name: RENOVATE_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ required "renovate.config.existingSecret is required" $c.existingSecret }}
+                      key: RENOVATE_TOKEN
+                {{- if $c.registry.existingSecret }}
+                - name: REGISTRY_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ $c.registry.existingSecret }}
+                      key: REGISTRY_TOKEN
+                {{- end }}
+                {{- if and $c.nuget.url $c.nuget.existingSecret }}
+                - name: NUGET_USERNAME
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ $c.nuget.existingSecret }}
+                      key: NUGET_USERNAME
+                - name: NUGET_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ $c.nuget.existingSecret }}
+                      key: NUGET_PASSWORD
+                {{- end }}
+                - name: LOG_LEVEL
+                  value: {{ $c.logLevel | quote }}
+                - name: RENOVATE_BASE_DIR
+                  value: /tmp/renovate/base
+                - name: RENOVATE_CACHE_DIR
+                  value: /tmp/renovate/cache
+                - name: HOME
+                  value: /tmp
+              resources:
+                {{- toYaml .Values.resources | nindent 16 }}
+              volumeMounts:
+                - name: config
+                  mountPath: /etc/renovate
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+                {{- if and $g.scopeFromRunbook .Values.global.incidentEngine.enabled }}
+                - name: scope
+                  mountPath: /scope
+                  readOnly: true
+                {{- end }}
+          volumes:
+            - name: config
+              configMap:
+                name: {{ include "sre-agent.name" . }}
+            - name: tmp
+              emptyDir:
+                sizeLimit: 3Gi
+            {{- if and $g.scopeFromRunbook .Values.global.incidentEngine.enabled }}
+            - name: scope
+              emptyDir:
+                sizeLimit: 16Mi
+            {{- end }}

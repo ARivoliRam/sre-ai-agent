@@ -1,0 +1,11 @@
+# nginx.conf only: index.html and plotly.js are baked into the strands-ui image.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: strands-agent-frontend
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "sre-agent.labels" . | nindent 4 }}
+data:
+  nginx.conf: |
+    {{- tpl (.Files.Get "files/nginx.conf") . | nindent 4 }}

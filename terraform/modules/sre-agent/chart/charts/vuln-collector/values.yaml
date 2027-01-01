@@ -1,0 +1,35 @@
+fullnameOverride: ""
+replicaCount: 1
+
+image:
+  # `ref` is a complete image reference and wins over the fields below.
+  ref: ""
+  registry: ""
+  repository: vuln-collector
+  tag: ""
+  digest: ""
+  pullPolicy: Always
+
+serviceAccount:
+  name: ""
+
+rbac:
+  # Defaults to <global.clusterName>-vuln-collector.
+  clusterRoleName: ""
+
+# Becomes the vuln-collector-config ConfigMap. Scope comes from global.vulnerability.scope; the engine enforces it again.
+config:
+  scanIntervalSeconds: 600
+  # Registry hosts (globs) whose images are built by the operator's own pipelines.
+  ownRegistries: []
+  # Images that run only in these namespaces count as cluster add-ons.
+  addonNamespaces: [kube-system]
+
+resources:
+  requests: { cpu: 50m, memory: 128Mi }
+  limits: { cpu: 500m, memory: 512Mi }
+
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

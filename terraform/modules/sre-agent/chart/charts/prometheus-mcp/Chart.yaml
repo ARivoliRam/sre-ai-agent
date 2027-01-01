@@ -1,0 +1,6 @@
+apiVersion: v2
+name: prometheus-mcp
+description: Prometheus MCP server giving the strands agent read-only PromQL, alert, rule and target tools.
+type: application
+version: 4.21.0
+appVersion: "4.21.0"

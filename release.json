@@ -1,0 +1,9 @@
+{
+  "version": "4.21.0-local.5",
+  "collector": {
+    "version": "4.21.0-local.5",
+    "digest": "sha256:20a2c99f2a9ad4e85b700d6ea6dcb56613f9db25e7dfb64adc7c1df3e73e7909"
+  },
+  "chart": "oci://localhost:8082/docker-local/sre-ops-agent/sre-agent",
+  "sha256": "e310dd0ffa98aceabd5c61d698563c5836448e769c929fb4a4c9c7ac3f5bef23"
+}

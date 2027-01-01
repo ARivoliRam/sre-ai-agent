@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "SRE Agent Team: Prime, Incident Manager and Specialists",
+    "locale": "en",
+    "output": "sre-agent-multi-agent-architecture.html",
+    "animation": "trace",
+    "quality_profile": "showcase",
+    "views": [
+      {"id": "incident-to-rca", "label": "Incident to RCA", "focus": ["engine", "prime", "im", "prom", "graf", "ado", "k8s"], "note": "The engine confirms an incident and asks Prime to investigate; the Incident Manager fans out to specialists and returns findings + RCA."},
+      {"id": "chat-routing", "label": "Chat routing", "focus": ["chatui", "prime", "im"], "note": "Prime answers greetings itself, asks one specialist for plain lookups, and hands incident-style asks to the Incident Manager."},
+      {"id": "tool-isolation", "label": "Tool isolation", "focus": ["prom", "prommcp", "graf", "grafmcp", "ado", "adomcp", "k8s", "k8smcp"], "note": "Each specialist reaches only its own MCP server. Secret reads are denied; remediation needs an approval grant."},
+      {"id": "memory-and-cache", "label": "Memory and prompt cache", "focus": ["prime", "bedrock", "memory"], "note": "Every agent uses Bedrock prompt caching; PostgreSQL keeps chat history, the query log and approvals, specialists keep no state."}
+    ]
+  },
+  "components": [
+    {"id": "chatui", "type": "frontend", "label": "SRE Chat UI", "sublabel": "Ask AI + Issues tabs", "pos": [52, 250], "size": [140, 64]},
+    {"id": "engine", "type": "backend", "label": "Incident Engine", "sublabel": "k8sengine + Alertmanager", "tag": "owns tickets", "pos": [52, 410], "size": [140, 64]},
+    {"id": "prime", "type": "backend", "label": "Prime Agent", "sublabel": "routes every request", "tag": "entry point", "pos": [322, 322], "size": [160, 76]},
+    {"id": "im", "type": "backend", "label": "Incident Manager", "sublabel": "coordinates specialists", "tag": "RCA owner", "pos": [618, 322], "size": [160, 76]},
+    {"id": "prom", "type": "backend", "label": "Prometheus Agent", "sublabel": "PromQL, alerts, rules", "tag": "read-only", "pos": [878, 150], "size": [160, 60]},
+    {"id": "graf", "type": "backend", "label": "Grafana Agent", "sublabel": "dashboards, panels", "tag": "read-only", "pos": [878, 270], "size": [160, 60]},
+    {"id": "ado", "type": "backend", "label": "Azure DevOps Agent", "sublabel": "boards, repos, pipelines", "tag": "writes gated", "pos": [878, 390], "size": [160, 60]},
+    {"id": "k8s", "type": "backend", "label": "Kubernetes Agent", "sublabel": "pods, events, logs", "tag": "remediate gated", "pos": [878, 510], "size": [160, 60]},
+    {"id": "prommcp", "type": "backend", "label": "Prometheus MCP", "sublabel": "Prometheus API", "pos": [1148, 150], "size": [160, 60]},
+    {"id": "grafmcp", "type": "backend", "label": "Grafana MCP", "sublabel": "Grafana API", "pos": [1148, 270], "size": [160, 60]},
+    {"id": "adomcp", "type": "backend", "label": "Azure DevOps MCP", "sublabel": "ADO REST via SSE", "pos": [1148, 390], "size": [160, 60]},
+    {"id": "k8smcp", "type": "backend", "label": "Kubernetes MCP", "sublabel": "cluster API, RBAC", "pos": [1148, 510], "size": [160, 60]},
+    {"id": "bedrock", "type": "cloud", "label": "Amazon Bedrock", "sublabel": "Claude", "tag": "prompt cache", "pos": [222, 10], "size": [160, 64]},
+    {"id": "memory", "type": "database", "label": "Chat, Audit + Approvals", "sublabel": "PostgreSQL (RDS)", "pos": [307, 540], "size": [190, 64]}
+  ],
+  "boundaries": [
+    {"kind": "region", "label": "sre-agent namespace (EKS)", "wraps": ["chatui", "engine", "prime", "im", "prom", "graf", "ado", "k8s", "prommcp", "grafmcp", "adomcp", "k8smcp", "memory"], "pad": 38},
+    {"kind": "security-group", "label": "tool isolation: prometheus-mcp only", "wraps": ["prom", "prommcp"], "pad": 14},
+    {"kind": "security-group", "label": "tool isolation: grafana-mcp only", "wraps": ["graf", "grafmcp"], "pad": 14},
+    {"kind": "security-group", "label": "tool isolation: azure-devops-mcp only", "wraps": ["ado", "adomcp"], "pad": 14},
+    {"kind": "security-group", "label": "tool isolation: kubernetes-mcp only", "wraps": ["k8s", "k8smcp"], "pad": 14}
+  ],
+  "connections": [
+    {"id": "chatui-to-prime", "from": "chatui", "to": "prime", "label": "/agent/ask"},
+    {"id": "engine-to-prime", "from": "engine", "to": "prime", "label": "/investigate", "variant": "emphasis"},
+    {"id": "prime-to-im", "from": "prime", "to": "im", "label": "incident brief", "variant": "emphasis"},
+    {"id": "im-to-prime", "from": "im", "to": "prime", "label": "findings + RCA", "variant": "dashed", "fromSide": "top", "toSide": "top"},
+    {"id": "im-to-prom", "from": "im", "to": "prom"},
+    {"id": "im-to-graf", "from": "im", "to": "graf"},
+    {"id": "im-to-ado", "from": "im", "to": "ado"},
+    {"id": "im-to-k8s", "from": "im", "to": "k8s"},
+    {"id": "prom-to-prommcp", "from": "prom", "to": "prommcp", "label": "read-only"},
+    {"id": "graf-to-grafmcp", "from": "graf", "to": "grafmcp", "label": "read-only"},
+    {"id": "ado-to-adomcp", "from": "ado", "to": "adomcp", "label": "gated writes"},
+    {"id": "k8s-to-k8smcp", "from": "k8s", "to": "k8smcp", "label": "no Secrets"},
+    {"id": "prime-to-bedrock", "from": "prime", "to": "bedrock", "label": "Converse + prompt cache", "fromSide": "top", "toSide": "bottom"},
+    {"id": "prime-to-memory", "from": "prime", "to": "memory", "label": "history / approvals", "variant": "dashed", "labelAt": [402, 469]}
+  ],
+  "cards": [
+    {"dot": "violet", "title": "Routing", "items": ["Prime is the single landing point for chat and the incident engine's investigations", "Lookups go to one specialist; incidents go to the Incident Manager", "The Incident Manager returns findings + RCA to Prime"]},
+    {"dot": "amber", "title": "Tool isolation", "items": ["Each specialist binds tools from exactly one MCP server", "Kubernetes: no Secret reads; remediation needs an approval grant", "Azure DevOps writes from chat need explicit user intent"]},
+    {"dot": "cyan", "title": "Memory, cache and telemetry", "items": ["All six agents use Bedrock prompt caching on Claude models", "PostgreSQL keeps chat history, the query log and approvals; specialists keep no state", "OTEL reports tokens, cost, cache and delegations per agent"]}
+  ]
+}

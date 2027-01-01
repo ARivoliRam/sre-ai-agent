@@ -1,0 +1,17 @@
+{{- $v := .Values.global.vulnerability -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vuln-collector-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "sre-agent.labels" . | nindent 4 }}
+data:
+  CLUSTER_NAME: {{ required "global.clusterName is required" .Values.global.clusterName | quote }}
+  INCIDENT_ENGINE_URL: {{ printf "http://incident-engine.%s.svc.cluster.local:%v" .Release.Namespace .Values.global.incidentEngine.port | quote }}
+  NAMESPACES_INCLUDE: {{ join "," $v.scope.namespacesInclude | quote }}
+  NAMESPACES_EXCLUDE: {{ join "," $v.scope.namespacesExclude | quote }}
+  REGISTER_MIN_SEVERITY: {{ $v.scope.registerMinSeverity | quote }}
+  OWN_REGISTRIES: {{ join "," .Values.config.ownRegistries | quote }}
+  ADDON_NAMESPACES: {{ join "," .Values.config.addonNamespaces | quote }}
+  SCAN_INTERVAL_SECONDS: {{ .Values.config.scanIntervalSeconds | quote }}

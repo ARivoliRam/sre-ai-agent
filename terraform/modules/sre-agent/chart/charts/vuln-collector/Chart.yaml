@@ -1,0 +1,6 @@
+apiVersion: v2
+name: vuln-collector
+description: vuln-collector - reads the running images and Trivy Operator's reports and reports them to the incident engine's vulnerability register.
+type: application
+version: 4.21.0
+appVersion: "4.21.0"

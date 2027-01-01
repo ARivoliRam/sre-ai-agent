@@ -1,0 +1,6 @@
+apiVersion: v2
+name: strands-agent
+description: strands-agent - Bedrock-backed incident analyst and Ask AI chat (API) with the nginx web UI sidecar.
+type: application
+version: 4.21.0
+appVersion: "4.21.0"

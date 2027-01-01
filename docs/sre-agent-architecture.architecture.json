@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "SRE Agent Pipeline (historical: before the incident engine)",
+    "output": "sre-agent-architecture.html",
+    "quality_profile": "showcase",
+    "views": [
+      { "id": "incident-lifecycle", "label": "Incident lifecycle", "focus": ["k8s", "k8sengine", "strands", "azuredevops"], "note": "Detect pod health, decide create/update/suppress/resolve, sync the ADO ticket." },
+      { "id": "reasoning-and-memory", "label": "Reasoning and memory", "focus": ["strands", "bedrock", "memory"], "note": "Bedrock Claude reasons over the incident; SQLite memory dedupes state." },
+      { "id": "mcp-tools", "label": "Live MCP tool context", "focus": ["strands", "k8smcp", "grafanamcp", "prometheusmcp", "adomcp", "k8s", "grafana", "azuredevops"], "note": "Read-only tool calls pull live cluster, dashboard, direct-Prometheus, and ADO context during analysis." }
+    ]
+  },
+  "components": [
+    { "id": "k8s", "type": "cloud", "label": "Kubernetes Workloads", "sublabel": "Pods \u2022 Events \u2022 Logs \u2022 Metrics", "pos": [40, 320], "size": [150, 64] },
+    { "id": "k8sengine", "type": "backend", "label": "k8sengine", "sublabel": "pod-health detector, no LLM", "pos": [250, 320], "size": [150, 64] },
+    { "id": "strands", "type": "backend", "label": "Strands SRE Agent", "sublabel": "FastAPI :8080", "pos": [480, 320], "size": [170, 76] },
+    { "id": "azuredevops", "type": "external", "label": "Azure DevOps", "sublabel": "Boards \u2022 Repos \u2022 Pipelines", "pos": [990, 320], "size": [170, 64] },
+    { "id": "k8smcp", "type": "backend", "label": "Kubernetes MCP", "sublabel": "read-only cluster-wide", "pos": [760, 90], "size": [160, 60] },
+    { "id": "grafanamcp", "type": "backend", "label": "Grafana MCP", "sublabel": "dashboards, alerts (read-only)", "pos": [760, 260], "size": [160, 60] },
+    { "id": "prometheusmcp", "type": "backend", "label": "Prometheus MCP", "sublabel": "PromQL, alerts, rules", "pos": [760, 420], "size": [160, 60] },
+    { "id": "grafana", "type": "database", "label": "Grafana / Prometheus", "sublabel": "kube-prometheus-stack", "pos": [990, 190], "size": [160, 60] },
+    { "id": "memory", "type": "database", "label": "Incident + Chat Memory", "sublabel": "SQLite (PVC)", "pos": [480, 560], "size": [170, 64] },
+    { "id": "chatui", "type": "frontend", "label": "SRE Chat UI", "sublabel": "Issues tabs + Ask AI", "pos": [250, 560], "size": [160, 60] },
+    { "id": "adomcp", "type": "backend", "label": "Azure DevOps MCP", "sublabel": "stdio \u2192 SSE proxy", "pos": [760, 560], "size": [160, 60] },
+    { "id": "bedrock", "type": "cloud", "label": "Amazon Bedrock", "sublabel": "Claude Sonnet 4.5", "pos": [480, 90], "size": [170, 64] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "sre-agent namespace (EKS)", "wraps": ["k8sengine", "strands", "memory", "chatui", "k8smcp", "grafanamcp", "prometheusmcp", "adomcp"], "pad": 20 }
+  ],
+  "connections": [
+    { "id": "k8s-to-k8sengine", "from": "k8s", "to": "k8sengine", "label": "observability signals", "variant": "emphasis", "labelDy": -26 },
+    { "id": "k8sengine-to-strands", "from": "k8sengine", "to": "strands", "label": "incident payload every 30s", "variant": "emphasis", "labelDy": -25 },
+    { "id": "strands-to-azuredevops", "from": "strands", "to": "azuredevops", "label": "create / update / suppress / resolve", "variant": "emphasis", "labelAt": [850, 334] },
+    { "id": "strands-to-bedrock", "from": "strands", "to": "bedrock", "label": "analyze \u2192 causes & recommendations" },
+    { "id": "strands-to-memory", "from": "strands", "to": "memory", "label": "track history & state", "labelDy": 24 },
+    { "id": "chatui-to-strands", "from": "chatui", "to": "strands", "label": "/agent/ask, /agent/history" },
+    { "id": "strands-to-k8smcp", "from": "strands", "to": "k8smcp", "label": "pod/resource/event queries (K8s API)" },
+    { "id": "strands-to-grafanamcp", "from": "strands", "to": "grafanamcp", "label": "dashboard/alert/PromQL queries", "labelAt": [850, 245] },
+    { "id": "grafanamcp-to-grafana", "from": "grafanamcp", "to": "grafana", "label": "dashboard + PromQL API", "labelAt": [960, 186] },
+    { "id": "strands-to-prometheusmcp", "from": "strands", "to": "prometheusmcp", "label": "PromQL, alerts, rules, targets", "labelAt": [840, 408] },
+    { "id": "strands-to-adomcp", "from": "strands", "to": "adomcp", "label": "board/repo/pipeline queries", "labelAt": [705, 494] },
+    { "id": "adomcp-to-azuredevops", "from": "adomcp", "to": "azuredevops", "label": "ADO REST API" }
+  ],
+  "cards": [
+    { "dot": "violet", "title": "Detection", "items": ["k8sengine watches every namespace, no LLM involved", "Debug pods must carry sre-agent.io/ignore=true to stay invisible"] },
+    { "dot": "cyan", "title": "Reasoning & memory", "items": ["Claude Sonnet 4.5 reasons and calls tools", "SQLite memory drives create / update / suppress / resolve, never duplicate tickets"] },
+    { "dot": "amber", "title": "Tool context & automation", "items": ["Grafana, Kubernetes, and Prometheus MCP servers are read-only; write is namespace-scoped RBAC", "Prometheus MCP talks to Prometheus directly (PromQL, alerts, rules, targets) - no Grafana proxy hop, and no quit/reload/TSDB-admin tools", "Azure DevOps MCP files/closes Bug work items past AUTO_PBI_MINUTES"] }
+  ]
+}

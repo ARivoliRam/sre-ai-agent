@@ -1,0 +1,25 @@
+fullnameOverride: ""
+replicaCount: 1
+
+image:
+  # `ref` is a complete image reference and wins over the fields below.
+  ref: ""
+  registry: ""
+  repository: ghcr.io/tjhop/prometheus-mcp-server
+  tag: v0.18.0
+  digest: sha256:f36084c0b510b8cfb43e03cdaaa83011f3618884b37a4ffe89a46f6241ada0fc
+  pullPolicy: Always
+
+prometheusUrl: http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090
+# Comma-separated allowlist, passed as one --mcp.tools flag per tool. Never add `quit` or `reload`: they stop Prometheus
+# or change its config. Runbook tools are absent from v0.18.0.
+enabledTools: "build_info,config,flags,healthy,ready,list_alerts,list_rules,list_targets,alertmanagers,label_names,label_values,metric_metadata,targets_metadata,series,query,range_query,exemplar_query,runtime_info,tsdb_stats,wal_replay_status,docs_list,docs_read,docs_search"
+
+resources:
+  requests: { cpu: 50m, memory: 64Mi }
+  limits: { cpu: 250m, memory: 256Mi }
+
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

@@ -1,0 +1,130 @@
+fullnameOverride: ""
+replicaCount: 1
+
+image:
+  # `ref` is a complete image reference and wins over the fields below.
+  ref: ""
+  # Empty registry and tag fall back to global.image.registry, global.image.tag and the chart appVersion.
+  registry: ""
+  repository: strands-sre-agent
+  tag: ""
+  digest: ""
+  pullPolicy: Always
+
+# nginx sidecar: serves the Ask AI page and proxies /api/ to the backend container.
+ui:
+  image:
+    ref: ""
+    registry: ""
+    repository: strands-ui
+    tag: ""
+    digest: ""
+    pullPolicy: Always
+  resources:
+    requests: { cpu: 25m, memory: 64Mi }
+    limits: { cpu: 100m, memory: 128Mi }
+
+serviceAccount:
+  # Pod Identity associates the AWS role (Bedrock, SNS) with this service account name.
+  name: ""
+
+# The port comes from global.strands.port; MCP and engine URLs are derived from `global`.
+agent:
+  name: sre-root-cause-agent
+  bedrock:
+    region: us-east-1
+    modelId: anthropic.claude-3-haiku-20240307-v1:0
+    agentId: ""
+    agentAliasId: ""
+    # JSON object extending the built-in USD-per-1000-token price table used for the cost metrics.
+    pricingJson: ""
+  # Prime -> Incident Manager -> specialists instead of one agent holding every MCP tool. Empty model ids inherit modelId.
+  multiAgent:
+    enabled: false
+    # Per-role switches only affect team mode. Specialists still need a configured source.
+    agents:
+      prime: true
+      incident_manager: true
+      prometheus: true
+      grafana: true
+      kubernetes: true
+      azure_devops: true
+      code_analyser: true
+      cve_remediation: true
+    primeModelId: ""
+    incidentManagerModelId: ""
+    subagentModelId: ""
+    primeMaxDelegations: 3
+    incidentManagerMaxDelegations: 6
+  # Wall-clock budgets: chat must stay under the 180s nginx and ALB idle timeouts.
+  chatDeadlineSeconds: 150
+  analysisDeadlineSeconds: 240
+  timeBudget:
+    # Kept at the end of the deadline for the final answer: no tool call or specialist model call starts in it.
+    finalAnswerReserveSeconds: 30
+    # Longest one specialist may work before the manager goes on without it.
+    specialistMaxSeconds: 90
+  # Bedrock client waits; a stale keep-alive connection costs one read timeout, then the call is retried on a new one.
+  bedrockClient:
+    connectTimeoutSeconds: 5
+    readTimeoutSeconds: 45
+    maxAttempts: 3
+  dynamicToolSelection:
+    enabled: false
+    topK: 5
+  maxToolCallsPerRequest: 5
+  # Plotly history charts for trend questions; needs a UI image that serves plotly.js (the images released with the chart do).
+  chartsEnabled: true
+
+# Human-in-the-loop remediation (propose-fix, approve or reject by email link).
+remediation:
+  # SNS topic for approval and confirmation emails; empty disables email.
+  snsTopicArn: ""
+  # Exact namespaces and fnmatch patterns where fixes may be applied. RBAC for these is granted elsewhere.
+  namespaces: []
+  namespacePatterns: []
+  autoRemediate:
+    enabled: false
+    # Case-insensitive substrings of an issue summary that qualify it for an automatic proposal.
+    patterns: [OOMKilled]
+
+observability:
+  # Use direct, cluster-wide node and pod lists instead of Prometheus. Always on with localGemma.
+  kubernetesSummary: false
+  prometheusUrl: http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090
+  alertmanagerUrl: http://kube-prometheus-stack-alertmanager.monitoring.svc.cluster.local:9093
+  # OTLP/HTTP endpoint for governance metrics and traces.
+  otlpEndpoint: http://opentelemetry-collector.kube-system.svc.cluster.local:4318
+  # Spans carry timings only: message and tool content stays redacted.
+  tracingEnabled: false
+
+# Chat history, the query log and remediation approvals live in the engine's PostgreSQL (own schema and role).
+database:
+  host: ""
+  port: 5432
+  name: ""
+  # Secret with keys DB_USER and DB_PASSWORD.
+  existingSecret: strands-agent-db
+
+# The Runbooks page of the Ask AI UI (list and edit what the code analyser may change); the runbooks live in the incident engine.
+runbooks:
+  # Secret with key RUNBOOK_API_TOKEN, shared with the engine. Empty means the page can only read.
+  tokenSecret: ""
+  # Sign-in addresses that may change runbooks. Empty lets every signed-in person who can open the page do it.
+  editors: []
+
+ingress:
+  enabled: false
+  className: alb
+  hostname: ""
+  # Merged over the defaults (internal ALB, ip targets, HTTPS 443, / health check, 180s idle timeout for multiAgent).
+  annotations: {}
+
+resources:
+  requests: { cpu: 100m, memory: 256Mi }
+  limits: { cpu: 500m, memory: 1Gi }
+
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

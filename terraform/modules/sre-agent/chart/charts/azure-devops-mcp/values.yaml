@@ -1,0 +1,35 @@
+fullnameOverride: ""
+replicaCount: 1
+
+image:
+  # `ref` is a complete image reference and wins over the fields below.
+  ref: ""
+  # Empty registry falls back to global.image.registry; the tag is versioned independently of the other images.
+  registry: ""
+  repository: azure-devops-mcp
+  tag: ""
+  digest: ""
+  pullPolicy: Always
+
+# Azure DevOps organization (the <org> in https://dev.azure.com/<org>).
+organization: ""
+# Comma-separated -d domains. Each domain bundles its read and write tools: `core` alone is read-only.
+domains: core
+
+# When set, only pods with this app.kubernetes.io/name label may connect (the code analyser's instance sets it).
+networkPolicy:
+  allowFromApp: ""
+
+credentials:
+  # Secret in the release namespace; `secretKey` holds base64("<any>:<PAT>") as @azure-devops/mcp expects.
+  existingSecret: ""
+  secretKey: PERSONAL_ACCESS_TOKEN
+
+resources:
+  requests: { cpu: 50m, memory: 128Mi }
+  limits: { cpu: 250m, memory: 256Mi }
+
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

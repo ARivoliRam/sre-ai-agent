@@ -1,0 +1,139 @@
+global:
+  clusterName: example-cluster
+  environment: Example
+  image:
+    registry: 111111111111.dkr.ecr.us-east-1.amazonaws.com
+    tag: ci
+  strands:
+    enabled: true
+  incidentEngine:
+    enabled: true
+    mode: active
+  codeAnalyser:
+    enabled: true
+  renovate:
+    enabled: true
+    repositories: [example-repo]
+    schedule: "0 5 * * 1-5"
+    dryRun: true
+  k9sTerminal:
+    enabled: true
+  vulnerability:
+    enabled: true
+    scope:
+      namespacesInclude: [example-app, kube-system]
+      namespacesExclude: [example-app-test]
+    tickets:
+      owners:
+        example-app: Example Team
+        "*/legacy-*": Platform Team
+  mcp:
+    grafana:
+      enabled: true
+    kubernetes:
+      enabled: true
+    prometheus:
+      enabled: true
+    azureDevops:
+      enabled: true
+    azureDevopsCode:
+      enabled: true
+
+grafana-mcp:
+  credentials:
+    existingSecret: grafana-mcp-credentials
+
+renovate:
+  config:
+    organization: example-org
+    project: ExampleProject
+    existingSecret: renovate-credentials
+
+k8sengine:
+  config:
+    logErrorScanEnabled: true
+    logErrorScanWorkloads: [example-app]
+    logErrorExcludePatterns: 'UsingInMemoryRepository,_bulk\?filter_path=error'
+    incidentRateLimitPerDay: 20
+
+kubernetes-mcp:
+  readOnly: false
+
+strands-agent:
+  agent:
+    bedrock:
+      modelId: us.anthropic.claude-sonnet-5-5
+    multiAgent:
+      enabled: true
+    dynamicToolSelection:
+      enabled: true
+      topK: 10
+    chartsEnabled: true
+  remediation:
+    snsTopicArn: arn:aws:sns:us-east-1:111111111111:example-platform-alerts
+    namespacePatterns: ["oom-*"]
+    autoRemediate:
+      enabled: true
+  observability:
+    tracingEnabled: true
+  database:
+    host: example-incident-store.abcdefghijkl.us-east-1.rds.amazonaws.com
+    name: incidents
+  ingress:
+    enabled: true
+    hostname: ask-ai.example.com
+    annotations:
+      alb.ingress.kubernetes.io/auth-type: oidc
+      alb.ingress.kubernetes.io/auth-scope: openid profile email
+      alb.ingress.kubernetes.io/auth-session-cookie: AWSELBAuthSessionCookie
+      alb.ingress.kubernetes.io/auth-session-timeout: "3600"
+      alb.ingress.kubernetes.io/auth-on-unauthenticated-request: authenticate
+      alb.ingress.kubernetes.io/auth-idp-oidc: '{"authorizationEndpoint":"https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000/oauth2/v2.0/authorize","issuer":"https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000/v2.0","secretName":"entra-id-oidc-strands","tokenEndpoint":"https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000/oauth2/v2.0/token","userInfoEndpoint":"https://graph.microsoft.com/oidc/userinfo"}'
+
+incident-engine:
+  config:
+    awsRegion: us-east-1
+    signalQueueUrl: https://sqs.us-east-1.amazonaws.com/111111111111/example-incident-signals
+    database:
+      host: example-incident-store.abcdefghijkl.us-east-1.rds.amazonaws.com
+      name: incidents
+    strandsDatabaseSecret: strands-agent-db
+    ado:
+      organization: example-org
+      project: ExampleProject
+      existingSecret: incident-engine-ado
+
+azure-devops-mcp:
+  image:
+    ref: 111111111111.dkr.ecr.us-east-1.amazonaws.com/azure-devops-mcp:1.0.0
+  organization: example-org
+  domains: core,work-items
+  credentials:
+    existingSecret: azure-devops-mcp-credentials
+
+azure-devops-mcp-code:
+  image:
+    ref: 111111111111.dkr.ecr.us-east-1.amazonaws.com/azure-devops-mcp:1.0.0
+  organization: example-org
+  domains: core,repositories
+  networkPolicy:
+    allowFromApp: code-analyser
+  credentials:
+    existingSecret: azure-devops-mcp-code-credentials
+
+code-analyser:
+  config:
+    awsRegion: us-east-1
+    ado:
+      organization: example-org
+      project: ExampleProject
+      repository: example-repo
+      existingSecret: code-analyser-ado
+
+k9s-terminal:
+  image:
+    ref: 111111111111.dkr.ecr.us-east-1.amazonaws.com/k9s-terminal:1.0.0@sha256:0000000000000000000000000000000000000000000000000000000000000000
+  albArn: arn:aws:elasticloadbalancing:us-east-1:111111111111:loadbalancer/app/example-alb/0123456789abcdef
+  oidc:
+    issuer: https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000/v2.0
+    clientSecretName: entra-id-oidc-strands

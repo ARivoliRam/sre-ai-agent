@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["global"],
+  "properties": {
+    "incident-engine": {
+      "type": "object",
+      "properties": {
+        "config": {
+          "type": "object",
+          "properties": { "localInMemory": { "type": "boolean" } }
+        }
+      }
+    },
+    "global": {
+      "type": "object",
+      "required": ["clusterName"],
+      "properties": {
+        "clusterName": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Kubernetes cluster name; prefixes the cluster-scoped RBAC object names."
+        },
+        "environment": { "type": "string" },
+        "image": {
+          "type": "object",
+          "properties": {
+            "registry": { "type": "string" },
+            "tag": { "type": "string" }
+          }
+        },
+        "imagePullSecrets": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "strands": {
+          "type": "object",
+          "properties": {
+            "localGemma": { "type": "boolean" },
+            "enabled": { "type": "boolean" },
+            "port": { "type": "integer", "minimum": 1, "maximum": 65535 }
+          }
+        },
+        "incidentEngine": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+            "mode": { "type": "string", "enum": ["shadow", "active"] }
+          }
+        },
+        "k9sTerminal": {
+          "type": "object",
+          "properties": {
+            "localAuth": { "type": "boolean" },
+            "enabled": { "type": "boolean" }
+          }
+        },
+        "renovate": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "repositories": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+            "schedule": { "type": "string" },
+            "dryRun": { "type": "boolean" },
+            "branchPrefix": { "type": "string" },
+            "allowTrigger": { "type": "boolean" }
+          }
+        },
+        "vulnerability": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "dryRun": { "type": "boolean" },
+            "scope": {
+              "type": "object",
+              "properties": {
+                "namespacesInclude": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+                "namespacesExclude": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+                "imageClasses": { "type": "array", "items": { "type": "string", "enum": ["own", "third_party", "addon", "unknown"] } },
+                "registerMinSeverity": { "type": "string", "enum": ["unknown", "low", "medium", "high", "critical"] }
+              }
+            },
+            "tickets": {
+              "type": "object",
+              "properties": {
+                "enabled": { "type": "boolean" },
+                "minSeverity": { "type": "string", "enum": ["unknown", "low", "medium", "high", "critical"] },
+                "maxNewPerDay": { "type": "integer", "minimum": 0 },
+                "maxOpen": { "type": "integer", "minimum": 0 },
+                "namespaces": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+                "owners": { "type": "object", "additionalProperties": { "type": "string", "minLength": 1 } }
+              }
+            },
+            "remediation": {
+              "type": "object",
+              "properties": {
+                "enabled": { "type": "boolean" },
+                "maxPrsPerDay": { "type": "integer", "minimum": 0 },
+                "maxOpenPrs": { "type": "integer", "minimum": 0 },
+                "cooldownDaysAfterAbandon": { "type": "integer", "minimum": 0 },
+                "namespaces": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+                "editors": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+              }
+            },
+            "staleAfterSeconds": { "type": "integer", "minimum": 0 },
+            "dispatchIntervalSeconds": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "mcp": {
+          "type": "object",
+          "properties": {
+            "headless": { "type": "boolean" },
+            "grafana": { "type": "object", "properties": { "enabled": { "type": "boolean" } } },
+            "kubernetes": { "type": "object", "properties": { "enabled": { "type": "boolean" } } },
+            "prometheus": { "type": "object", "properties": { "enabled": { "type": "boolean" } } },
+            "azureDevops": { "type": "object", "properties": { "enabled": { "type": "boolean" } } },
+            "eksHosted": {
+              "type": "object",
+              "properties": {
+                "enabled": { "type": "boolean" },
+                "endpoint": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

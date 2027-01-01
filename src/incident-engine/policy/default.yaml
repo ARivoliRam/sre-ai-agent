@@ -1,0 +1,107 @@
+# Incident policy (versioned by content hash). Per-workload overrides go under `overrides`.
+version: 1
+
+# k8sengine / Alertmanager severity -> engine SEV class.
+severity_map:
+  critical: SEV2
+  warning: SEV3
+  info: SEV4
+
+sev:
+  SEV2:
+    confirm_seconds: 120
+    ticket_after_seconds: 180
+    min_observations: 2
+    heartbeat_seconds: 900
+  SEV3:
+    confirm_seconds: 300
+    ticket_after_seconds: 600
+    min_observations: 2
+    heartbeat_seconds: 1800
+  SEV4:
+    confirm_seconds: 600
+    ticket_after_seconds: null # only repeated patterns (promote_repeat_count) get a ticket
+    min_observations: 2
+    heartbeat_seconds: null
+
+recurrence:
+  same_episode_seconds: 600 # an unconfirmed blip that returns within this joins the same episode
+  stability_seconds: 1800 # healthy this long => RESOLVED (conservative start; tune from shadow data, blueprint suggests 300)
+  reopen_window_seconds: 3600 # after RESOLVED, a relapse reopens the same incident and ticket; then CLOSED
+  promote_repeat_count: 5 # Nth episode of one fingerprint inside repeat_window_seconds gets a ticket regardless of severity
+  repeat_window_seconds: 86400
+
+evaluation_interval_seconds: 30
+
+# Root-cause analysis (an LLM call) runs when an incident is confirmed and again only when its evidence changes materially:
+# failure family, error template, severity or the affected-pod count bucket.
+investigation:
+  min_interval_seconds: 900
+  max_per_incident: 5
+  # A new episode of a fingerprint analysed within this window starts from those findings (and that analysis' count and time)
+  # instead of asking again; it is analysed once more only if its evidence then changes.
+  reuse_findings_seconds: 21600
+
+# Failures that share a node are linked under one "suspected node disruption" parent so a node problem opens one ticket, not one per
+# workload. Shared placement suggests a cause, it does not prove it. Children keep their own lifecycle and recovery checks.
+grouping:
+  node:
+    enabled: true
+    # Group when this many distinct workloads, in at least min_namespaces namespaces, started failing on one node within window_seconds.
+    min_workloads: 3
+    min_namespaces: 2
+    window_seconds: 300
+    # Direct node evidence (these alerts, live and fresh) lowers the bar to this many affected workloads.
+    evidence_min_workloads: 2
+    evidence_families: [alert:nodenotready, alert:nodememorypressure, alert:nodediskpressure, alert:nodepidpressure]
+    # The group stays open while this many of its workloads are unhealthy (or its node evidence is); below that the node counts as recovered.
+    keep_min_workloads: 2
+    # A child still unhealthy this long after the node recovered gets its normal ticket policy back.
+    release_after_seconds: 600
+    # A child at or above this severity keeps its own ticket (null = children never keep one while the group is open).
+    ticket_override_severity: critical
+
+# A pull request that fixes the cause in code, opened by the code analyser once the analysis is done and the incident has a ticket.
+# Nothing is asked unless the engine has a CODE_ANALYSER_URL; the analyser works inside runbooks (what it may change, edited on the
+# Ask AI Runbooks page and stored by this engine) and starts in
+# dry-run. A policy document without this block never asks. A person always reviews and merges. After the merge the incident is
+# expected to recover; if it is still unhealthy verify_after_seconds later, the ticket says so.
+code_change:
+  enabled: true
+  # "*" asks for every failure family; the analyser's runbooks (Ask AI Runbooks page) decide which failures it may fix, and with no
+  # matching runbook it answers at once without a model call. List families here to ask only about those.
+  failure_families: ["*"]
+  min_confidence: medium # the analysis' own confidence: low, medium or high
+  verify_after_seconds: 3600
+
+# An unhealthy source that goes silent for this long is treated as recovered (0 = never).
+source_stale_seconds:
+  k8sengine: 900 # k8sengine re-lists every active issue each review pass (300s)
+  alertmanager: 21600 # Alertmanager repeats firing alerts every 4h; resolved notifications are the normal path
+  trivy: 0 # a silent scan pipeline freezes tickets instead of closing them; the register decides when a CVE is gone
+  default: 3600
+
+overrides:
+  # One incident, so one ticket, per application (image repository) and cluster: the ticket holds all the application's CVEs. The
+  # vulnerability dispatcher has already applied scope, severity and the daily budget, so an incident it opens is ticketed at once; it
+  # recovers only after no CVE of the ticket severity has been present for six hours and relapses reopen the same ticket for 90 days.
+  # No root-cause analysis: the ticket is written from the register, not guessed.
+  - match: { failure_family: vulnerability }
+    sev:
+      SEV2: { confirm_seconds: 0, ticket_after_seconds: 0, min_observations: 1, heartbeat_seconds: null }
+      SEV3: { confirm_seconds: 0, ticket_after_seconds: 0, min_observations: 1, heartbeat_seconds: null }
+      SEV4: { confirm_seconds: 0, ticket_after_seconds: 0, min_observations: 1, heartbeat_seconds: null }
+    recurrence: { same_episode_seconds: 3600, stability_seconds: 21600, reopen_window_seconds: 7776000, promote_repeat_count: 0 }
+    investigation: { max_per_incident: 0 }
+  # Trivy scan Jobs fail now and then and retry on their own. A failed attempt is not an outage, so it never opens a ticket by itself
+  # (SEV4: only a pattern that keeps coming back does, see recurrence.promote_repeat_count). Every attempt is a pod with a new name,
+  # so the affected-pod count only ever grows and would re-trigger the analysis; one analysis per incident (plus the reuse above) is
+  # enough. A long reopen window keeps a recurring failure on one incident and ticket instead of opening a new one an hour later.
+  - match: { namespace: trivy-system, workload: "scan-*" }
+    severity_map: { critical: SEV4, warning: SEV4, info: SEV4 }
+    recurrence: { reopen_window_seconds: 21600 }
+    investigation: { max_per_incident: 1 }
+  - match: { namespace: trivy-system, workload: "node-collector*" }
+    severity_map: { critical: SEV4, warning: SEV4, info: SEV4 }
+    recurrence: { reopen_window_seconds: 21600 }
+    investigation: { max_per_incident: 1 }

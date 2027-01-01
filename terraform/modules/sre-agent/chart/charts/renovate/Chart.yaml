@@ -1,0 +1,6 @@
+apiVersion: v2
+name: renovate
+description: Renovate - the self-hosted dependency update bot for the repositories listed in global.renovate; one central configuration, a CronJob, pull requests that a person reviews.
+type: application
+version: 4.21.0
+appVersion: "4.21.0"

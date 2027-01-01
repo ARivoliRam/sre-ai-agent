@@ -1,0 +1,139 @@
+fullnameOverride: ""
+replicaCount: 1
+
+image:
+  # `ref` is a complete image reference and wins over the fields below.
+  ref: ""
+  # Empty registry and tag fall back to global.image.registry, global.image.tag and the chart appVersion.
+  registry: ""
+  repository: code-analyser
+  tag: ""
+  digest: ""
+  pullPolicy: Always
+
+serviceAccount:
+  # Pod Identity associates the AWS role (Bedrock invoke only) with this service account name.
+  name: ""
+
+# The port comes from global.codeAnalyser.
+config:
+  provider: ado
+  github:
+    owner: ""
+    repository: ""
+    existingSecret: ""
+    demo: false
+  localLLM:
+    enabled: false
+    baseUrl: ""
+    modelId: ""
+  awsRegion: ""
+  bedrock:
+    # Empty uses the analyser's default model.
+    modelId: ""
+
+  # The repository the analyser clones and opens pull requests in. The PAT needs Code (read and write) on it and nothing else.
+  ado:
+    organization: ""
+    project: ""
+    repository: ""
+    # Secret with key ADO_PAT holding the raw PAT.
+    existingSecret: ""
+
+  targetBranch: master
+  branchPrefix: "sre-agent/"
+  # Where the analyser reads its runbooks (what it may change). `engine`: the incident engine's table, edited on the Ask AI Runbooks
+  # page; with no runbook there, nothing is changed. `file`: the recipes document below (a fallback; the Runbooks page is then unused).
+  runbooksSource: engine
+  # Safe default: the diff is produced and put on the ticket, nothing is pushed. Set false to open pull requests.
+  dryRun: true
+  # Pull requests with this branch prefix that may be open at once; more requests wait.
+  maxOpenPrs: 3
+  # Identity ids added as required reviewers when the pull request is opened through REST (the MCP path relies on branch policy).
+  reviewerIds: []
+  agent:
+    deadlineSeconds: 240
+    maxToolCalls: 40
+  # The biggest version step a requested Terraform or module update may take: patch, minor or major. A request can only lift it
+  # with allow_major, and only the user's own words set that.
+  updateMaxBump: minor
+  # Run the clone and the checks in an OpenShell sandbox (gateway deployed separately). The sandbox gets the Azure DevOps credential through the
+  # named OpenShell providers, never the PAT. When it fails the analyser falls back to the checkout in its own pod.
+  openshell:
+    required: false
+    enabled: false
+    endpoint: ""
+    workspace: default
+    image: ""
+    # Sandbox image with the CodeQL bundle (sandbox/Dockerfile.codeql) for the codeql_scan tool; empty switches that tool off.
+    codeqlImage: ""
+    providers: []
+    # Secret in this namespace with ca.crt, tls.crt and tls.key of a client of the gateway (the gateway's mTLS is on by default): a copy of the
+    # openshell-client-tls Secret the chart creates in the openshell namespace. Empty: plaintext, only for a gateway without mTLS.
+    tlsSecret: ""
+  # The Renovate CronJob the analyser reads (its runs, next run and the end of the last log) through a namespaced Role. The name is the
+  # renovate subchart's. The Role and these values matter only when global.renovate.enabled is true.
+  renovate:
+    cronJobName: renovate
+    # A manual run (only possible when global.renovate.allowTrigger is true) is refused within this many seconds of another run and of
+    # the next scheduled one.
+    triggerMinIntervalSeconds: 900
+  # Automatic review of pull requests: Renovate's (the repositories of global.renovate) and the ones the analyser opens itself (incident fixes
+  # the engine asked for, and version updates) in the repositories of the repository map. Once the build validation has settled, one evidence
+  # comment per pull request and commit, written from the tools' own data (dependency change or incident record, the diff, checks, size). Off by
+  # default; in dry run it only records the comment it would post (GET /v1/reviews). The PAT (config.ado.existingSecret) needs Code (read and
+  # write); the comment is posted as that identity, so a service account is better than a person's PAT.
+  prReview:
+    enabled: false
+    dryRun: true
+    # renovate: Renovate's pull requests. sre-agent: the analyser's own (branch prefix sre-agent/).
+    kinds: [renovate, sre-agent]
+    pollSeconds: 120
+    # Wait this long after first seeing a commit before looking at its checks: the policies appear a little after the pull request.
+    minWaitSeconds: 180
+    # Review anyway when the builds are still running this long after the commit was first seen.
+    settleTimeoutSeconds: 1800
+    maxPerHour: 6
+  # Completing the pull requests a person approved (same kinds as the review). Every poll the analyser completes a pull request only when a person
+  # other than its author approved it, nobody rejected it, Azure DevOps says it merges cleanly and its policies and builds passed; branch policy is never
+  # bypassed. When the target branch moved and an approved pull request conflicts, it merges the target into the branch (a normal push), lets a model choose
+  # how to resolve each hunk (only lines that exist on one of the two sides), and then waits until a person resolves the thread that asks them to confirm
+  # the merge commit. Off by default; in dry run it only records what it would do (GET /v1/merges). The PAT needs Code (read and write) and a branch policy
+  # that lets that identity complete pull requests.
+  prMerge:
+    enabled: false
+    dryRun: true
+    kinds: [renovate, sre-agent]
+    pollSeconds: 600
+    maxPerHour: 4
+    # squash, noFastForward, rebase or rebaseMerge: must be one the target branch's policy allows.
+    mergeStrategy: squash
+    deleteSourceBranch: true
+    resolveConflicts: true
+  # A private Terraform module registry (for example JFrog) to look up the newest versions of its modules. The token is only ever
+  # sent to that host. Empty looks up the public registry only; the secret holds key REGISTRY_TOKEN.
+  registry:
+    host: ""
+    existingSecret: ""
+  # Optional private NuGet feed (for example JFrog) the analyser looks package versions up in for a .NET major upgrade; empty uses nuget.org.
+  # The secret has the keys NUGET_USERNAME and NUGET_PASSWORD, which only go to this URL.
+  nuget:
+    url: ""
+    existingSecret: ""
+
+# Optional complete recipes document (see recipes/default.yaml in the image), used only when config.runbooksSource is `file`.
+# When empty the analyser uses the default baked into the image; when set it is mounted over it.
+recipes: {}
+
+# The checkout lives in an emptyDir; a clone of the platform repository is a few hundred MB at most.
+workspace:
+  sizeLimit: 1Gi
+
+resources:
+  requests: { cpu: 100m, memory: 256Mi }
+  limits: { cpu: "1", memory: 1Gi }
+
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

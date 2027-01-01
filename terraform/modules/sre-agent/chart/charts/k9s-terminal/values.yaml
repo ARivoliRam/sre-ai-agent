@@ -1,0 +1,33 @@
+fullnameOverride: ""
+replicaCount: 1
+
+image:
+  # `ref` is a complete image reference and wins over the fields below. Use a digest-pinned image.
+  ref: ""
+  # Empty registry falls back to global.image.registry; the tag is versioned independently of the other images.
+  registry: ""
+  repository: k9s-terminal
+  tag: ""
+  digest: ""
+  pullPolicy: IfNotPresent
+
+# The terminal session ends after this many seconds (60-3600); keep it within the ALB login session timeout.
+sessionSeconds: 3600
+
+# The auth sidecar only accepts requests that carry an OIDC token issued by the ALB below for this client.
+albArn: ""
+oidc:
+  issuer: ""
+  # Secret in the release namespace holding the OIDC client id (the Ask AI ingress secret).
+  clientSecretName: ""
+  clientIdKey: clientID
+
+rbac:
+  # Read-only: get/list/watch only, no Secrets, no pods/exec, no port-forward. The chart creates the ClusterRole of the same name.
+  # A ClusterRoleBinding's roleRef cannot be changed, so this binding is new; the old cluster-admin one is deleted on upgrade.
+  clusterRoleBindingName: ask-ai-k9s-terminal-readonly
+
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

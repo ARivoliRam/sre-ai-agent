@@ -1,0 +1,8 @@
+fastapi==0.166.0
+uvicorn[standard]==0.56.0
+psycopg[binary]==3.3.10
+psycopg-pool==3.3.4
+PyYAML==6.0.4
+boto3==1.44.22
+# The register is served to the CVE Remediation Agent as an MCP server (SSE); strands-agent pins <2 because mcp 2.x renamed the client transports.
+mcp<2

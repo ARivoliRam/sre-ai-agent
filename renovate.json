@@ -1,0 +1,32 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Two pull requests at most: renovate/non-major (every minor, patch, digest and pin update) and renovate/major-all (every major update). Renovate refreshes each to the newest versions while it is open. gitIgnoredAuthors keeps the analyser's conflict-resolution commit from freezing them.",
+  "gitIgnoredAuthors": ["sre-agent@invalid"],
+  "packageRules": [
+    {
+      "description": "All minor, patch, digest and pin updates share one pull request (branch renovate/non-major).",
+      "matchPackageNames": ["*"],
+      "matchUpdateTypes": ["minor", "patch", "digest", "pin"],
+      "groupName": "all non-major dependencies",
+      "groupSlug": "non-major"
+    },
+    {
+      "description": "All major updates share one pull request (branch renovate/major-all), apart from the non-major one so a failing major does not block the small updates.",
+      "matchPackageNames": ["*"],
+      "matchUpdateTypes": ["major"],
+      "groupName": "all major dependencies",
+      "groupSlug": "all"
+    },
+    {
+      "description": "mcp 2.x renamed the client transports that strands-agent and the code analyser import: pinned below 2 on purpose (requirements.txt of both).",
+      "matchPackageNames": ["mcp"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    },
+    {
+      "description": "plotly must stay in step with the plotly.js that src/strands-ui/plotly-wheel.txt serves: a person bumps them together.",
+      "matchPackageNames": ["plotly"],
+      "enabled": false
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+apiVersion: v2
+name: incident-engine
+description: Incident engine - normalizes signals from k8sengine and Alertmanager, correlates them into incidents, runs the lifecycle timers and delivers tickets through a transactional outbox.
+type: application
+version: 4.21.0
+appVersion: "4.21.0"

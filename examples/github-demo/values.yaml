@@ -1,0 +1,38 @@
+global:
+  strands:
+    enabled: true
+    localGemma: true
+  codeAnalyser:
+    enabled: true
+    githubRepository: sre-ai-agent
+strands-agent:
+  agent:
+    multiAgent:
+      enabled: true
+      agents:
+        code_analyser: true
+code-analyser:
+  image:
+    pullPolicy: Never
+  config:
+    provider: github
+    github:
+      owner: ARivoliRam
+      repository: sre-ai-agent
+      existingSecret: tars-github
+      demo: true
+    targetBranch: main
+    branchPrefix: tars/
+    dryRun: true
+    runbooksSource: file
+    localLLM:
+      enabled: true
+      baseUrl: http://host.docker.internal:1234/v1
+      modelId: google/gemma-4-e4b
+    openshell:
+      enabled: true
+      required: true
+      endpoint: openshell.openshell.svc.cluster.local:8080
+      image: localhost:8082/docker-local/code-analyser-sandbox:dev
+      providers: [github-readonly]
+      tlsSecret: openshell-client-tls

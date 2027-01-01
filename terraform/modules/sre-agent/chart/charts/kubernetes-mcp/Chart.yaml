@@ -1,0 +1,6 @@
+apiVersion: v2
+name: kubernetes-mcp
+description: Kubernetes MCP server (containers/kubernetes-mcp-server) with read-only cluster RBAC and optional namespace-scoped write access.
+type: application
+version: 4.21.0
+appVersion: "4.21.0"

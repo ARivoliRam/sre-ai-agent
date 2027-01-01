@@ -1,0 +1,15 @@
+{{- if and .Values.grafanaDashboard.enabled .Values.global.strands.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-sre-agent-governance
+  namespace: {{ .Values.grafanaDashboard.namespace }}
+  labels:
+    {{- include "sre-agent.labels" . | nindent 4 }}
+    {{- with .Values.grafanaDashboard.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+data:
+  sre-agent-governance.json: |-
+{{ .Files.Get "files/grafana-dashboard-sre-agent-governance.json" | indent 4 }}
+{{- end }}

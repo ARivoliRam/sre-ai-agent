@@ -1,0 +1,9 @@
+fastapi==0.166.0
+uvicorn[standard]==0.56.0
+PyYAML==6.0.4
+boto3==1.44.22
+strands-agents[openai]==1.69.0
+# mcp only declares a floor dependency on strands-agents; strands-agent pins <2 because mcp 2.x renamed the client transports.
+mcp<2
+# OpenShell sandbox SDK (pre-1.0: keep it on the release of the gateway), imported only when OPENSHELL_ENABLED is set.
+openshell==0.1.12

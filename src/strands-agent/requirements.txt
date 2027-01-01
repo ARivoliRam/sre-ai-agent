@@ -1,0 +1,16 @@
+fastapi==0.166.0
+uvicorn[standard]==0.56.0
+boto3==1.44.22
+strands-agents[openai]==1.69.0
+# mcp only declares a floor dependency on strands-agents (no upper bound) - mcp 2.x
+# renamed mcp.client.streamable_http.streamablehttp_client -> streamable_http_client,
+# breaking this app's own direct import. Pin <2 to keep the names this app uses.
+mcp<2
+opentelemetry-api==1.46.1
+opentelemetry-sdk==1.46.1
+opentelemetry-exporter-otlp-proto-http==1.46.1
+# Charts: builds the Plotly figures the UI draws. Keep in step with src/strands-ui/plotly-wheel.txt (the UI serves that wheel's plotly.js).
+plotly==7.1.0
+# PostgreSQL store for chat history, the query log and remediation approvals (same pins as the incident engine).
+psycopg[binary]==3.3.10
+psycopg-pool==3.3.4

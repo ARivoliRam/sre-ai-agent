@@ -1,0 +1,30 @@
+# OpenShell provider profile for the code analyser's sandbox: the Azure DevOps credential and the one endpoint it may reach.
+# The sandbox never sees the PAT. It gets the placeholder in $ADO_PAT; the supervisor's proxy swaps in the real value, only on requests to the
+# endpoint below, and only for git. Clone and fetch are allowed, push (git-receive-pack) is not: the analyser pod pushes, with its own PAT.
+#
+# Replace <organisation> with the Azure DevOps organisation (mcp.azure_devops.org), then, with the gateway selected:
+#   openshell profile lint   -f azure-devops-profile.yaml
+#   openshell profile import -f azure-devops-profile.yaml
+#   ADO_PAT=<PAT with Code (read)> openshell provider create --name azure-devops --type azure-devops --credential ADO_PAT
+# and give the provider name to the module as code_analyser.openshell.providers = ["azure-devops"].
+id: azure-devops
+display_name: Azure DevOps Git
+description: Clone and fetch from one Azure DevOps organisation; push stays denied
+category: source_control
+credentials:
+  - name: pat
+    description: Azure DevOps personal access token with Code (read)
+    env_vars: [ADO_PAT]
+    required: true
+    auth_style: basic
+    header_name: authorization
+endpoints:
+  - host: dev.azure.com
+    port: 443
+    protocol: rest
+    enforcement: enforce
+    rules:
+      - allow: { method: GET, path: "/<organisation>/**" }
+      - allow: { method: HEAD, path: "/<organisation>/**" }
+      - allow: { method: POST, path: "/<organisation>/**/git-upload-pack" }
+binaries: [/usr/bin/git]

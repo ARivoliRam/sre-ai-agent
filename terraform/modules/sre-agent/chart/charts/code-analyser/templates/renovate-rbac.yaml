@@ -1,0 +1,47 @@
+{{- if .Values.global.renovate.enabled }}
+# The analyser reads the Renovate CronJob, its Jobs and the end of the log of a run, in this namespace only, so the Code Analyser Agent can
+# say whether Renovate ran and why a run failed. Starting a run needs one more verb (create on Jobs), granted only when
+# global.renovate.allowTrigger is true; the analyser refuses to start a run without the same flag.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "sre-agent.name" . }}-renovate
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "sre-agent.labels" . | nindent 4 }}
+rules:
+  - apiGroups: ["batch"]
+    resources: ["cronjobs"]
+    resourceNames: [{{ .Values.config.renovate.cronJobName | quote }}]
+    verbs: ["get"]
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["list"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["list"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+  {{- if .Values.global.renovate.allowTrigger }}
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["create"]
+  {{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "sre-agent.name" . }}-renovate
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "sre-agent.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "sre-agent.name" . }}-renovate
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "code-analyser.serviceAccountName" . }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}

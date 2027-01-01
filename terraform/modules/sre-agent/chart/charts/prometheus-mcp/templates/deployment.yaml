@@ -1,0 +1,66 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "sre-agent.name" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "sre-agent.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "sre-agent.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "sre-agent.selectorLabels" . | nindent 8 }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      securityContext:
+        {{- include "sre-agent.podSecurityContext" . | nindent 8 }}
+      {{- include "sre-agent.scheduling" . | nindent 6 }}
+      containers:
+        - name: {{ .Chart.Name }}
+          image: {{ include "sre-agent.image" (dict "root" . "image" .Values.image) | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- include "sre-agent.containerSecurityContext" . | nindent 12 }}
+          # --mcp.tools is repeatable: one comma-joined value is read as a single invalid tool name.
+          args:
+            - "--prometheus.url"
+            - {{ .Values.prometheusUrl | quote }}
+            - "--mcp.transport"
+            - "http"
+            - "--web.listen-address"
+            - ":8080"
+            {{- range (splitList "," .Values.enabledTools) }}
+            - "--mcp.tools"
+            - {{ . | quote }}
+            {{- end }}
+            - "--log.level"
+            - "info"
+          ports:
+            - name: http
+              containerPort: 8080
+          # v0.18.0 has no /-/healthy or /-/ready endpoints, so probe the port.
+          readinessProbe:
+            tcpSocket:
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: tmp
+          emptyDir: {}

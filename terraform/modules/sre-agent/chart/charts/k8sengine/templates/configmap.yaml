@@ -1,0 +1,36 @@
+{{- $c := .Values.config -}}
+{{- $strandsUrl := printf "http://strands-agent.%s.svc.cluster.local:%v" .Release.Namespace .Values.global.strands.port -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: k8sengine-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "sre-agent.labels" . | nindent 4 }}
+data:
+  CLUSTER_NAME: {{ required "global.clusterName is required" .Values.global.clusterName | quote }}
+  POD_NAMESPACE: {{ .Release.Namespace | quote }}
+  PROMETHEUS_URL: {{ $c.prometheusUrl | quote }}
+  WATCH_ALL_NAMESPACES: {{ $c.watchAllNamespaces | quote }}
+  IGNORE_LABEL_SELECTOR: {{ $c.ignoreLabelSelector | quote }}
+  POLL_INTERVAL_SECONDS: {{ $c.pollIntervalSeconds | quote }}
+  # The incident engine replaces k8sengine's /analyze and /issues/review traffic.
+  STRANDS_INTEGRATION_ENABLED: {{ and $c.strandsIntegrationEnabled (not (include "sre-agent.engineActive" .)) | quote }}
+  STRANDS_RUNTIME_URL: {{ printf "%s/analyze" $strandsUrl | quote }}
+  STRANDS_REVIEW_URL: {{ printf "%s/issues/review" $strandsUrl | quote }}
+  INCIDENT_MIN_SEVERITY: {{ $c.incidentMinSeverity | quote }}
+  ENABLE_LOG_CONTEXT_ON_INCIDENT: {{ $c.enableLogContextOnIncident | quote }}
+  LOG_ERROR_SCAN_ENABLED: {{ $c.logErrorScanEnabled | quote }}
+  LOG_ERROR_SCAN_TAIL_LINES: {{ $c.logErrorScanTailLines | quote }}
+  LOG_ERROR_SCAN_NAMESPACES: {{ join "," $c.logErrorScanNamespaces | quote }}
+  LOG_ERROR_SCAN_WORKLOADS: {{ join "," $c.logErrorScanWorkloads | quote }}
+  LOG_ERROR_WARNING_PATTERNS: {{ $c.logErrorWarningPatterns | quote }}
+  LOG_ERROR_CRITICAL_PATTERNS: {{ $c.logErrorCriticalPatterns | quote }}
+  LOG_ERROR_EXCLUDE_PATTERNS: {{ $c.logErrorExcludePatterns | quote }}
+  INCIDENT_RATE_LIMIT_PER_DAY: {{ $c.incidentRateLimitPerDay | quote }}
+  CRASH_LOOP_GRACE_SECONDS: {{ $c.crashLoopGraceSeconds | quote }}
+  PENDING_GRACE_SECONDS: {{ $c.pendingGraceSeconds | quote }}
+  REVIEW_INTERVAL_SECONDS: {{ $c.reviewIntervalSeconds | quote }}
+  {{- if .Values.global.incidentEngine.enabled }}
+  INCIDENT_ENGINE_URL: {{ printf "http://incident-engine.%s.svc.cluster.local:%v" .Release.Namespace .Values.global.incidentEngine.port | quote }}
+  {{- end }}

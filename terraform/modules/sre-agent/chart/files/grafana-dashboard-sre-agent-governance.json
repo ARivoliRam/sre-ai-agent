@@ -1,0 +1,596 @@
+{
+  "title": "SRE Agent - AI Usage Governance",
+  "uid": "sre-agent-governance",
+  "timezone": "browser",
+  "schemaVersion": 38,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now/d", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "current": {},
+        "hide": 0,
+        "includeAll": false,
+        "name": "datasource",
+        "options": [],
+        "query": "prometheus",
+        "refresh": 1,
+        "type": "datasource",
+        "label": "Datasource"
+      },
+      {
+        "current": {},
+        "hide": 0,
+        "includeAll": false,
+        "name": "tempo",
+        "options": [],
+        "query": "tempo",
+        "regex": "/^Tempo$/",
+        "refresh": 1,
+        "type": "datasource",
+        "label": "Tempo"
+      },
+      {
+        "name": "min_duration",
+        "label": "Slowest requests: min duration",
+        "type": "textbox",
+        "hide": 0,
+        "query": "10s",
+        "current": { "text": "10s", "value": "10s" },
+        "options": [{ "selected": true, "text": "10s", "value": "10s" }]
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Overview (default range: today - change time picker for other periods)",
+      "type": "row",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
+      "panels": []
+    },
+    {
+      "id": 2,
+      "title": "Total Tokens",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 5, "x": 0, "y": 1 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"] },
+        "colorMode": "background",
+        "graphMode": "area",
+        "justifyMode": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "blue", "value": null }] }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum(increase(sre_agent_llm_tokens_total{service_name=\"strands-agent\", token_type=\"total\"}[$__range]))",
+          "legendFormat": "tokens",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Total Cost (USD)",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 5, "x": 5, "y": 1 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"] },
+        "colorMode": "background",
+        "graphMode": "area",
+        "justifyMode": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "decimals": 4,
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "orange", "value": 5 }, { "color": "red", "value": 20 }] }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum(increase(sre_agent_llm_cost_usd_total{service_name=\"strands-agent\"}[$__range]))",
+          "legendFormat": "cost",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Queries Handled",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 5, "x": 10, "y": 1 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"] },
+        "colorMode": "background",
+        "graphMode": "area",
+        "justifyMode": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "blue", "value": null }] }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum(increase(sre_agent_queries_total{service_name=\"strands-agent\"}[$__range]))",
+          "legendFormat": "queries",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Avg Cost / Query (USD)",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 5, "x": 15, "y": 1 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"] },
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "decimals": 5,
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }] }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum(increase(sre_agent_llm_cost_usd_total{service_name=\"strands-agent\"}[$__range])) / sum(increase(sre_agent_queries_total{service_name=\"strands-agent\"}[$__range]))",
+          "legendFormat": "avg cost/query",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Query Error Rate",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 4, "x": 20, "y": 1 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"] },
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "orange", "value": 0.05 }, { "color": "red", "value": 0.2 }] }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum(increase(sre_agent_queries_total{service_name=\"strands-agent\", status=\"error\"}[$__range])) / sum(increase(sre_agent_queries_total{service_name=\"strands-agent\"}[$__range]))",
+          "legendFormat": "error rate",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Trends",
+      "type": "row",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 5 },
+      "panels": []
+    },
+    {
+      "id": 9,
+      "title": "Token Usage Rate by Model",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 6 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "fieldConfig": {
+        "defaults": { "unit": "short", "custom": { "drawStyle": "line", "fillOpacity": 10, "stacking": { "mode": "normal" } } },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "table", "placement": "bottom", "calcs": ["mean", "max"] } },
+      "targets": [
+        {
+          "expr": "sum by (model_id, token_type) (rate(sre_agent_llm_tokens_total{service_name=\"strands-agent\", token_type=~\"input|output\"}[5m]))",
+          "legendFormat": "{{model_id}} - {{token_type}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "Cost Accrual Rate by Model",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 6 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "fieldConfig": {
+        "defaults": { "unit": "currencyUSD", "custom": { "drawStyle": "line", "fillOpacity": 10, "stacking": { "mode": "normal" } } },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "table", "placement": "bottom", "calcs": ["sum", "max"] } },
+      "targets": [
+        {
+          "expr": "sum by (model_id) (increase(sre_agent_llm_cost_usd_total{service_name=\"strands-agent\"}[5m]))",
+          "legendFormat": "{{model_id}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "title": "Breakdown",
+      "type": "row",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 14 },
+      "panels": []
+    },
+    {
+      "id": 12,
+      "title": "Tokens by Model (selected range)",
+      "type": "bargauge",
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 15 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "options": { "displayMode": "gradient", "orientation": "horizontal", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "fieldConfig": {
+        "defaults": { "unit": "short", "thresholds": { "mode": "absolute", "steps": [{ "color": "blue", "value": null }] } },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum by (model_id) (increase(sre_agent_llm_tokens_total{service_name=\"strands-agent\", token_type=\"total\"}[$__range]))",
+          "legendFormat": "{{model_id}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "title": "Queries by Model",
+      "type": "piechart",
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 15 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "options": { "legend": { "displayMode": "table", "placement": "right", "values": ["value", "percent"] }, "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [
+        {
+          "expr": "sum by (model_id) (increase(sre_agent_queries_total{service_name=\"strands-agent\"}[$__range]))",
+          "legendFormat": "{{model_id}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "title": "MCP Tool Calls",
+      "type": "bargauge",
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 15 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "options": { "displayMode": "gradient", "orientation": "horizontal", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "fieldConfig": {
+        "defaults": { "unit": "short", "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }] } },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum by (tool_name) (increase(sre_agent_tool_calls_total{service_name=\"strands-agent\"}[$__range]))",
+          "legendFormat": "{{tool_name}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "title": "Cumulative Cost Today (USD)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 23 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "fieldConfig": {
+        "defaults": { "unit": "currencyUSD", "custom": { "drawStyle": "line", "fillOpacity": 15 } },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "table", "placement": "bottom", "calcs": ["lastNotNull"] } },
+      "targets": [
+        {
+          "expr": "sum(sre_agent_llm_cost_usd_total{service_name=\"strands-agent\"})",
+          "legendFormat": "cumulative cost",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "title": "Queries by Endpoint (analyze vs ask)",
+      "type": "piechart",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 23 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "options": { "legend": { "displayMode": "table", "placement": "right", "values": ["value", "percent"] }, "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [
+        {
+          "expr": "sum by (endpoint) (increase(sre_agent_queries_total{service_name=\"strands-agent\"}[$__range]))",
+          "legendFormat": "{{endpoint}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "title": "Agent Team",
+      "type": "row",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 31 },
+      "panels": [],
+      "collapsed": false
+    },
+    {
+      "id": 20,
+      "title": "Tokens by Agent (selected range)",
+      "description": "Populated when multi_agent_enabled = true: Prime, Incident Manager and each specialist record their own usage, so nested agent work is not hidden inside the parent's numbers.",
+      "type": "bargauge",
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 32 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "options": { "displayMode": "gradient", "orientation": "horizontal", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "fieldConfig": {
+        "defaults": { "unit": "short", "thresholds": { "mode": "absolute", "steps": [{ "color": "purple", "value": null }] } },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum by (agent) (increase(sre_agent_llm_tokens_total{service_name=\"strands-agent\", token_type=\"total\", agent!~\"legacy|service\"}[$__range]))",
+          "legendFormat": "{{agent}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "title": "Cost by Agent (USD, selected range)",
+      "type": "piechart",
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 32 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "options": { "legend": { "displayMode": "table", "placement": "right", "values": ["value", "percent"] }, "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "fieldConfig": { "defaults": { "unit": "currencyUSD" }, "overrides": [] },
+      "targets": [
+        {
+          "expr": "sum by (agent) (increase(sre_agent_llm_cost_usd_total{service_name=\"strands-agent\", agent!~\"legacy|service\"}[$__range]))",
+          "legendFormat": "{{agent}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "title": "Delegations (caller to callee)",
+      "description": "Routing in practice: how often each agent handed work to another and how it ended (ok, out_of_scope, unavailable, error, deadline, forced).",
+      "type": "bargauge",
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 32 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "options": { "displayMode": "gradient", "orientation": "horizontal", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "fieldConfig": {
+        "defaults": { "unit": "short", "thresholds": { "mode": "absolute", "steps": [{ "color": "orange", "value": null }] } },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum by (caller, callee, outcome) (increase(sre_agent_delegations_total{service_name=\"strands-agent\"}[$__range]))",
+          "legendFormat": "{{caller}} -> {{callee}} ({{outcome}})",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 23,
+      "title": "Prompt Cache Hit Ratio by Agent (selected range)",
+      "description": "Share of input tokens served from the Bedrock prompt cache (cache_read / input). Near 0 means the cached prefix keeps changing, the prompt is below the model's minimum cacheable size, the model does not support caching, or the 5-minute cache TTL expired between requests.",
+      "type": "bargauge",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 40 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "options": { "displayMode": "gradient", "orientation": "horizontal", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "orange", "value": 0.3 }, { "color": "green", "value": 0.6 }] }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum by (agent) (increase(sre_agent_llm_tokens_total{service_name=\"strands-agent\", token_type=\"cache_read\", agent!=\"service\"}[$__range])) / clamp_min(sum by (agent) (increase(sre_agent_llm_tokens_total{service_name=\"strands-agent\", token_type=\"input\", agent!=\"service\"}[$__range])), 1)",
+          "legendFormat": "{{agent}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 24,
+      "title": "Cache Tokens by Agent (read vs write, selected range)",
+      "description": "Tokens read from the prompt cache (billed at ~10% of the input price) versus written to it (billed at ~125%). Writes without later reads mean the cache is being populated but not reused.",
+      "type": "bargauge",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 40 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "options": { "displayMode": "gradient", "orientation": "horizontal", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "fieldConfig": {
+        "defaults": { "unit": "short", "thresholds": { "mode": "absolute", "steps": [{ "color": "blue", "value": null }] } },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum by (agent, token_type) (increase(sre_agent_llm_tokens_total{service_name=\"strands-agent\", token_type=~\"cache_read|cache_write\", agent!=\"service\"}[$__range]))",
+          "legendFormat": "{{agent}} - {{token_type}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 25,
+      "title": "Latency & Traces (Tempo spans from strands-agent)",
+      "type": "row",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 48 },
+      "panels": [],
+      "collapsed": false
+    },
+    {
+      "id": 26,
+      "title": "Where Time Goes: Avg Duration per Call by Span (selected range)",
+      "description": "Average duration of each kind of span: invoke_agent <agent> (one agent run), chat (one model call), execute_tool <tool> (one tool call; ask_* tools include the whole delegated agent), sre_agent.mcp.connect (MCP handshake). Parent spans include their children, so compare like with like. Built by Tempo's span-metrics generator, so it needs at least two samples in the range.",
+      "type": "bargauge",
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 49 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "options": { "displayMode": "gradient", "orientation": "horizontal", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "fieldConfig": {
+        "defaults": { "unit": "s", "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "orange", "value": 5 }, { "color": "red", "value": 15 }] } },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "topk(15, sum by (span_name) (increase(traces_spanmetrics_latency_sum{service=\"strands-agent\"}[$__range])) / (sum by (span_name) (increase(traces_spanmetrics_latency_count{service=\"strands-agent\"}[$__range])) > 0))",
+          "legendFormat": "{{span_name}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 27,
+      "title": "p95 Duration: Requests and Agents (15m window)",
+      "description": "95th percentile duration of whole requests (sre_agent.ask / analysis / review) and of each agent run (invoke_agent <agent>). With few requests the p95 is close to the slowest one.",
+      "type": "timeseries",
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 49 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "fieldConfig": { "defaults": { "unit": "s", "custom": { "drawStyle": "line", "fillOpacity": 10, "spanNulls": true } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "table", "placement": "bottom", "calcs": ["mean", "max"] } },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (le, span_name) (rate(traces_spanmetrics_latency_bucket{service=\"strands-agent\", span_name=~\"sre_agent\\\\.(ask|analysis|review)|invoke_agent .*\"}[15m])))",
+          "legendFormat": "{{span_name}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 28,
+      "title": "Slowest Requests (Tempo traces - click a Trace ID to open the span waterfall)",
+      "description": "Requests (ask, analysis, review) slower than the 'Slowest requests: min duration' variable. Open a trace to see which agent, model call, tool call or MCP connection took the time. Message and tool content is redacted in spans; only names, timings, token counts and errors are stored.",
+      "type": "table",
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 58 },
+      "datasource": { "type": "tempo", "uid": "${tempo}" },
+      "options": { "showHeader": true, "cellHeight": "sm", "sortBy": [{ "displayName": "Duration", "desc": true }] },
+      "fieldConfig": { "defaults": { "custom": { "align": "left" } }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "tempo", "uid": "${tempo}" },
+          "queryType": "traceql",
+          "query": "{ resource.service.name = \"strands-agent\" && name =~ \"sre_agent.(ask|analysis|review)\" && duration > ${min_duration} }",
+          "limit": 20,
+          "tableType": "traces"
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "title": "Query Log",
+      "type": "row",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 67 },
+      "panels": [],
+      "collapsed": false
+    },
+    {
+      "id": 18,
+      "title": "Recent Queries (who asked, tokens, cost, duration, tools used)",
+      "description": "Per-query drill-down from strands-agent's own query_log SQLite table (not Prometheus - query text/user are high-cardinality). Sourced via the Infinity JSON datasource from GET /governance/query-log. Click a Trace ID to open that query's trace in Tempo.",
+      "type": "table",
+      "gridPos": { "h": 11, "w": 24, "x": 0, "y": 68 },
+      "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "sre-agent-query-log" },
+      "options": {
+        "showHeader": true,
+        "sortBy": [{ "displayName": "Time", "desc": true }],
+        "cellHeight": "sm"
+      },
+      "fieldConfig": {
+        "defaults": { "custom": { "align": "left" } },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "Time" }, "properties": [{ "id": "unit", "value": "dateTimeAsLocal" }, { "id": "custom.width", "value": 180 }] },
+          { "matcher": { "id": "byName", "options": "Query" }, "properties": [{ "id": "custom.width", "value": 420 }] },
+          { "matcher": { "id": "byName", "options": "User" }, "properties": [{ "id": "custom.width", "value": 180 }] },
+          { "matcher": { "id": "byName", "options": "Cost (USD)" }, "properties": [{ "id": "unit", "value": "currencyUSD" }, { "id": "decimals", "value": 6 }] },
+          { "matcher": { "id": "byName", "options": "Duration (ms)" }, "properties": [{ "id": "unit", "value": "ms" }] },
+          {
+            "matcher": { "id": "byName", "options": "Trace ID" },
+            "properties": [
+              { "id": "custom.width", "value": 270 },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open trace in Tempo",
+                    "targetBlank": true,
+                    "url": "/explore?schemaVersion=1&orgId=1&panes=%7B%22t%22%3A%7B%22datasource%22%3A%22${tempo}%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22type%22%3A%22tempo%22%2C%22uid%22%3A%22${tempo}%22%7D%2C%22queryType%22%3A%22traceql%22%2C%22query%22%3A%22${__value.raw}%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-24h%22%2C%22to%22%3A%22now%22%7D%7D%7D"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Status" },
+            "properties": [
+              { "id": "custom.width", "value": 90 },
+              { "id": "custom.cellOptions", "value": { "type": "color-background", "mode": "basic" } },
+              {
+                "id": "mappings",
+                "value": [
+                  { "type": "value", "options": { "error": { "text": "error", "color": "red" } } },
+                  { "type": "value", "options": { "success": { "text": "success", "color": "green" } } }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "sre-agent-query-log" },
+          "type": "json",
+          "source": "url",
+          "format": "table",
+          "parser": "backend",
+          "url": "/governance/query-log?limit=200",
+          "url_options": { "method": "GET", "data": "" },
+          "root_selector": "$",
+          "columns": [
+            { "selector": "created_at", "text": "Time", "type": "timestamp" },
+            { "selector": "user", "text": "User", "type": "string" },
+            { "selector": "endpoint", "text": "Endpoint", "type": "string" },
+            { "selector": "question", "text": "Query", "type": "string" },
+            { "selector": "model_id", "text": "Model", "type": "string" },
+            { "selector": "input_tokens", "text": "Input Tokens", "type": "number" },
+            { "selector": "output_tokens", "text": "Output Tokens", "type": "number" },
+            { "selector": "duration_ms", "text": "Duration (ms)", "type": "number" },
+            { "selector": "cost_usd", "text": "Cost (USD)", "type": "number" },
+            { "selector": "tools_used", "text": "Tools Used", "type": "string" },
+            { "selector": "agents_used", "text": "Agents Used", "type": "string" },
+            { "selector": "trace_id", "text": "Trace ID", "type": "string" },
+            { "selector": "status", "text": "Status", "type": "string" }
+          ]
+        }
+      ]
+    }
+  ]
+}
+

@@ -1,0 +1,48 @@
+{{- $c := .Values.config -}}
+{{- $g := .Values.global.renovate -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "renovate.serviceAccountName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "sre-agent.labels" . | nindent 4 }}
+automountServiceAccountToken: false
+---
+# One central configuration for every defined repository: the repositories hold no Renovate file of their own (onboarding is off and
+# a `renovate.json` in a repository is optional and only adds to this). The token never appears here: it comes from the environment.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "sre-agent.name" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "sre-agent.labels" . | nindent 4 }}
+data:
+  config.js: |
+    const config = {{ include "renovate.config" . }};
+    const registryHost = {{ $c.registry.host | quote }};
+    if (registryHost && process.env.REGISTRY_TOKEN) {
+      config.hostRules = [{ matchHost: registryHost, token: process.env.REGISTRY_TOKEN }];
+    }
+    const nugetFeed = {{ $c.nuget.url | quote }};
+    if (nugetFeed && process.env.NUGET_USERNAME && process.env.NUGET_PASSWORD) {
+      // The feed replaces nuget.org for NuGet lookups, so only versions the build can restore are proposed.
+      config.packageRules = (config.packageRules || []).concat([{ matchDatasources: ['nuget'], registryUrls: [nugetFeed] }]);
+      config.hostRules = (config.hostRules || []).concat([{ hostType: 'nuget', matchHost: nugetFeed, username: process.env.NUGET_USERNAME, password: process.env.NUGET_PASSWORD }]);
+    }
+    // The dependency update runbook, fetched by the init container of the job (see cronjob.yaml): its scopes replace the static repository
+    // list; no runbook keeps it; an unreadable runbook stops the run before it touches a repository.
+    let scope = null;
+    try {
+      scope = JSON.parse(require('fs').readFileSync('/scope/scope.json', 'utf8'));
+    } catch (e) {
+      scope = null;
+    }
+    if (scope && scope.status === 'unavailable') {
+      throw new Error('the dependency update scope could not be read, nothing is updated: ' + scope.error);
+    }
+    if (scope && scope.status === 'ok') {
+      config.repositories = scope.repositories;
+    }
+    module.exports = config;

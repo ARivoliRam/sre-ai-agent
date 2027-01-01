@@ -1,0 +1,278 @@
+{{- $c := .Values.config -}}
+{{- $ado := $c.ado -}}
+{{- $github := eq $c.provider "github" -}}
+{{- if not (has $c.provider (list "ado" "github")) -}}
+{{- fail "code-analyser.config.provider must be ado or github" -}}
+{{- end -}}
+{{- if and $github (or (not $c.openshell.required) (and .Values.global.renovate.enabled .Values.global.renovate.allowTrigger) $c.prReview.enabled $c.prMerge.enabled .Values.global.mcp.azureDevopsCode.enabled) -}}
+{{- fail "GitHub requires strict OpenShell without Azure publishing, automatic review or merge" -}}
+{{- end -}}
+{{- if and $c.openshell.required (not (and $c.openshell.enabled $c.openshell.endpoint $c.openshell.image $c.openshell.providers $c.openshell.tlsSecret)) -}}
+{{- fail "Required OpenShell needs endpoint, image, providers and TLS secret" -}}
+{{- end -}}
+{{- if and $c.github.demo (not (and $github (not .Values.recipes) (eq $c.runbooksSource "file") (eq .Values.global.environment "local"))) -}}
+{{- fail "GitHub demo requires local GitHub file runbooks" -}}
+{{- end -}}
+{{- $port := .Values.global.codeAnalyser.port -}}
+{{- if not (has $c.runbooksSource (list "engine" "file")) -}}
+{{- fail "code-analyser.config.runbooksSource must be engine or file" -}}
+{{- end -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "sre-agent.name" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "sre-agent.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "sre-agent.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "sre-agent.selectorLabels" . | nindent 8 }}
+      {{- if or .Values.recipes .Values.podAnnotations }}
+      annotations:
+        {{- if .Values.recipes }}
+        checksum/recipes: {{ toYaml .Values.recipes | sha256sum }}
+        {{- end }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "code-analyser.serviceAccountName" . }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        {{- include "sre-agent.podSecurityContext" . | nindent 8 }}
+      {{- include "sre-agent.imagePullSecrets" . | nindent 6 }}
+      {{- include "sre-agent.scheduling" . | nindent 6 }}
+      containers:
+        - name: {{ .Chart.Name }}
+          image: {{ include "sre-agent.image" (dict "root" . "image" .Values.image "globalRegistry" true "globalTag" true) | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- include "sre-agent.containerSecurityContext" . | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: {{ $port }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: {{ $port }}
+            initialDelaySeconds: 20
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: {{ $port }}
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          env:
+            - name: REPO_PROVIDER
+              value: {{ $c.provider | quote }}
+            - name: OPENSHELL_REQUIRED
+              value: {{ $c.openshell.required | quote }}
+            {{- if $c.localLLM.enabled }}
+            - name: LOCAL_LLM_BASE_URL
+              value: {{ required "localLLM.baseUrl is required" $c.localLLM.baseUrl | quote }}
+            - name: LOCAL_LLM_MODEL_ID
+              value: {{ required "localLLM.modelId is required" $c.localLLM.modelId | quote }}
+            {{- else }}
+            - name: AWS_REGION
+              value: {{ required "code-analyser.config.awsRegion is required" $c.awsRegion | quote }}
+            {{- if $c.bedrock.modelId }}
+            - name: BEDROCK_MODEL_ID
+              value: {{ $c.bedrock.modelId | quote }}
+            {{- end }}
+            {{- end }}
+            {{- if $github }}
+            - name: GITHUB_OWNER
+              value: {{ required "github.owner is required" $c.github.owner | quote }}
+            - name: GITHUB_REPOSITORY
+              value: {{ required "github.repository is required" $c.github.repository | quote }}
+            - name: GITHUB_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "github.existingSecret is required" $c.github.existingSecret | quote }}
+                  key: GITHUB_TOKEN
+            - name: GITHUB_DEMO
+              value: {{ $c.github.demo | quote }}
+            {{- if $c.github.demo }}
+            - name: RECIPES_PATH
+              value: /app/recipes/github-demo.yaml
+            {{- end }}
+            {{- if not $c.dryRun }}
+            - name: GITHUB_PUBLISH_APPROVAL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $c.github.existingSecret | quote }}
+                  key: GITHUB_PUBLISH_APPROVAL
+            {{- end }}
+            {{- else }}
+            - name: ADO_ORG
+              value: {{ required "code-analyser.config.ado.organization is required" $ado.organization | quote }}
+            - name: ADO_PROJECT
+              value: {{ required "code-analyser.config.ado.project is required" $ado.project | quote }}
+            - name: ADO_REPO
+              value: {{ required "code-analyser.config.ado.repository is required" $ado.repository | quote }}
+            - name: ADO_PAT
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "code-analyser.config.ado.existingSecret is required" $ado.existingSecret }}
+                  key: ADO_PAT
+            {{- end }}
+            - name: TARGET_BRANCH
+              value: {{ $c.targetBranch | quote }}
+            - name: BRANCH_PREFIX
+              value: {{ $c.branchPrefix | quote }}
+            - name: DRY_RUN
+              value: {{ $c.dryRun | quote }}
+            - name: MAX_OPEN_PRS
+              value: {{ $c.maxOpenPrs | quote }}
+            - name: REVIEWER_IDS
+              value: {{ join "," $c.reviewerIds | quote }}
+            - name: AGENT_DEADLINE_SECONDS
+              value: {{ $c.agent.deadlineSeconds | quote }}
+            - name: AGENT_MAX_TOOL_CALLS
+              value: {{ $c.agent.maxToolCalls | quote }}
+            # What the Renovate runner is set up to do (the Code Analyser Agent reports it) and where newest versions of private modules come from.
+            - name: RENOVATE_REPOSITORIES
+              value: {{ if .Values.global.renovate.enabled }}{{ join "," .Values.global.renovate.repositories | quote }}{{ else }}""{{ end }}
+            - name: RENOVATE_SCHEDULE
+              value: {{ if .Values.global.renovate.enabled }}{{ .Values.global.renovate.schedule | quote }}{{ else }}""{{ end }}
+            - name: RENOVATE_DRY_RUN
+              value: {{ .Values.global.renovate.dryRun | quote }}
+            - name: RENOVATE_BRANCH_PREFIX
+              value: {{ .Values.global.renovate.branchPrefix | default "renovate/" | quote }}
+            # Where the analyser finds the Renovate CronJob (read through the Role of renovate-rbac.yaml). Starting a run is off unless allowTrigger is set.
+            - name: RENOVATE_NAMESPACE
+              value: {{ .Release.Namespace | quote }}
+            - name: RENOVATE_CRONJOB
+              value: {{ .Values.config.renovate.cronJobName | quote }}
+            - name: RENOVATE_TRIGGER_ENABLED
+              value: {{ if .Values.global.renovate.enabled }}{{ .Values.global.renovate.allowTrigger | default false | quote }}{{ else }}"false"{{ end }}
+            - name: RENOVATE_TRIGGER_MIN_INTERVAL_SECONDS
+              value: {{ .Values.config.renovate.triggerMinIntervalSeconds | quote }}
+            # Automatic review of pull requests: Renovate's (the repositories above) and the analyser's own (the repositories of the repository map).
+            - name: PR_REVIEW_ENABLED
+              value: {{ .Values.config.prReview.enabled | quote }}
+            - name: PR_REVIEW_DRY_RUN
+              value: {{ .Values.config.prReview.dryRun | quote }}
+            - name: PR_REVIEW_KINDS
+              value: {{ join "," .Values.config.prReview.kinds | quote }}
+            - name: PR_REVIEW_POLL_SECONDS
+              value: {{ .Values.config.prReview.pollSeconds | quote }}
+            - name: PR_REVIEW_MIN_WAIT_SECONDS
+              value: {{ .Values.config.prReview.minWaitSeconds | quote }}
+            - name: PR_REVIEW_SETTLE_TIMEOUT_SECONDS
+              value: {{ .Values.config.prReview.settleTimeoutSeconds | quote }}
+            - name: PR_REVIEW_MAX_PER_HOUR
+              value: {{ .Values.config.prReview.maxPerHour | quote }}
+            # Completing the pull requests a person approved, and keeping them mergeable.
+            - name: PR_MERGE_ENABLED
+              value: {{ .Values.config.prMerge.enabled | quote }}
+            - name: PR_MERGE_DRY_RUN
+              value: {{ .Values.config.prMerge.dryRun | quote }}
+            - name: PR_MERGE_KINDS
+              value: {{ join "," .Values.config.prMerge.kinds | quote }}
+            - name: PR_MERGE_POLL_SECONDS
+              value: {{ .Values.config.prMerge.pollSeconds | quote }}
+            - name: PR_MERGE_MAX_PER_HOUR
+              value: {{ .Values.config.prMerge.maxPerHour | quote }}
+            - name: PR_MERGE_STRATEGY
+              value: {{ .Values.config.prMerge.mergeStrategy | quote }}
+            - name: PR_MERGE_DELETE_SOURCE_BRANCH
+              value: {{ .Values.config.prMerge.deleteSourceBranch | quote }}
+            - name: PR_MERGE_RESOLVE_CONFLICTS
+              value: {{ .Values.config.prMerge.resolveConflicts | quote }}
+            - name: UPDATE_MAX_BUMP
+              value: {{ $c.updateMaxBump | quote }}
+            - name: OPENSHELL_ENABLED
+              value: {{ $c.openshell.enabled | quote }}
+            - name: OPENSHELL_ENDPOINT
+              value: {{ $c.openshell.endpoint | quote }}
+            - name: OPENSHELL_WORKSPACE
+              value: {{ $c.openshell.workspace | quote }}
+            - name: OPENSHELL_IMAGE
+              value: {{ $c.openshell.image | quote }}
+            - name: OPENSHELL_CODEQL_IMAGE
+              value: {{ $c.openshell.codeqlImage | quote }}
+            - name: OPENSHELL_PROVIDERS
+              value: {{ join "," $c.openshell.providers | quote }}
+            {{- if $c.openshell.tlsSecret }}
+            - name: OPENSHELL_TLS_CA
+              value: /etc/openshell-tls/ca.crt
+            - name: OPENSHELL_TLS_CERT
+              value: /etc/openshell-tls/tls.crt
+            - name: OPENSHELL_TLS_KEY
+              value: /etc/openshell-tls/tls.key
+            {{- end }}
+            - name: REGISTRY_PRIVATE_HOST
+              value: {{ $c.registry.host | quote }}
+            {{- if $c.registry.existingSecret }}
+            - name: REGISTRY_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $c.registry.existingSecret }}
+                  key: REGISTRY_TOKEN
+            {{- end }}
+            - name: NUGET_FEED_URL
+              value: {{ $c.nuget.url | quote }}
+            {{- if and $c.nuget.url $c.nuget.existingSecret }}
+            - name: NUGET_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $c.nuget.existingSecret }}
+                  key: NUGET_USERNAME
+            - name: NUGET_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $c.nuget.existingSecret }}
+                  key: NUGET_PASSWORD
+            {{- end }}
+            - name: WORKSPACE_ROOT
+              value: /workspace
+            # Runbooks come from the incident engine's table, read on every request (cached briefly); empty falls back to the recipes file.
+            - name: RUNBOOKS_URL
+              value: {{ if and (eq $c.runbooksSource "engine") .Values.global.incidentEngine.enabled }}{{ printf "http://incident-engine.%s.svc.cluster.local:%v" .Release.Namespace .Values.global.incidentEngine.port | quote }}{{ else }}""{{ end }}
+            # Pull requests go through the Azure DevOps MCP when its repository-capable instance is deployed, otherwise through REST.
+            # mcp-proxy serves the server over SSE at /sse.
+            - name: AZURE_DEVOPS_MCP_URL
+              value: {{ if .Values.global.mcp.azureDevopsCode.enabled }}{{ printf "http://azure-devops-mcp-code.%s.svc.cluster.local:8080/sse" .Release.Namespace | quote }}{{ else }}""{{ end }}
+          volumeMounts:
+            {{- if .Values.recipes }}
+            - name: recipes
+              mountPath: /app/recipes
+              readOnly: true
+            {{- end }}
+            - name: tmp
+              mountPath: /tmp
+            - name: workspace
+              mountPath: /workspace
+            {{- if $c.openshell.tlsSecret }}
+            - name: openshell-tls
+              mountPath: /etc/openshell-tls
+              readOnly: true
+            {{- end }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        {{- if .Values.recipes }}
+        - name: recipes
+          configMap:
+            name: code-analyser-recipes
+        {{- end }}
+        - name: tmp
+          emptyDir: {}
+        - name: workspace
+          emptyDir:
+            sizeLimit: {{ .Values.workspace.sizeLimit }}
+        {{- if $c.openshell.tlsSecret }}
+        - name: openshell-tls
+          secret:
+            secretName: {{ $c.openshell.tlsSecret }}
+        {{- end }}

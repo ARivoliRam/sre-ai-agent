@@ -1,0 +1,6 @@
+apiVersion: v2
+name: code-analyser
+description: Code analyser - turns an incident's findings into a reviewed pull request (analysis agent, checked change, PR agent) and never merges.
+type: application
+version: 4.21.0
+appVersion: "4.21.0"

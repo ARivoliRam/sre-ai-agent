@@ -1,0 +1,38 @@
+# The OpenShell sandbox image of the code analyser plus the CodeQL bundle (CLI, JRE and the query packs, so a scan downloads nothing).
+# It is used only for `codeql_scan` (code_analyser.openshell.codeql_image); the clone and checks use the plain sandbox image.
+#
+#   docker build -f src/code-analyser/sandbox/Dockerfile.codeql \
+#     --build-arg SANDBOX_IMAGE=<registry>/code-analyser-sandbox:<tag> \
+#     --build-arg CODEQL_BUNDLE_VERSION=<codeql-action bundle version, e.g. 2.x.y> \
+#     --build-arg CODEQL_BUNDLE_SHA256=<sha256 of codeql-bundle-linux64.tar.gz> \
+#     [--secret id=corporate_ca,src=<corporate CA bundle>] -t <registry>/code-analyser-sandbox-codeql:<tag> src/code-analyser/sandbox
+#   docker run --rm <registry>/code-analyser-sandbox-codeql:<tag> codeql version
+#
+# The bundle is x86_64 only (linux64): the sandbox nodes must be amd64. CodeQL's licence for private code is the customer's to confirm
+# (GitHub Advanced Security / Code Security); see docs/openshell.md.
+ARG SANDBOX_IMAGE
+
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS downloads
+
+ARG CODEQL_BUNDLE_VERSION
+ARG CODEQL_BUNDLE_SHA256
+
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/*
+RUN --mount=type=secret,id=corporate_ca \
+        if [ -s /run/secrets/corporate_ca ]; then \
+            cp /run/secrets/corporate_ca /usr/local/share/ca-certificates/corporate.crt \
+            && update-ca-certificates; \
+        fi
+RUN test -n "${CODEQL_BUNDLE_VERSION}" && test -n "${CODEQL_BUNDLE_SHA256}" \
+    && curl -fL --retry 3 -o /tmp/codeql.tar.gz "https://github.com/github/codeql-action/releases/download/codeql-bundle-v${CODEQL_BUNDLE_VERSION}/codeql-bundle-linux64.tar.gz" \
+    && echo "${CODEQL_BUNDLE_SHA256}  /tmp/codeql.tar.gz" | sha256sum -c - \
+    && mkdir -p /opt && tar -xzf /tmp/codeql.tar.gz -C /opt \
+    && chmod -R a+rX /opt/codeql
+
+FROM ${SANDBOX_IMAGE}
+
+USER root
+COPY --from=downloads /opt/codeql /opt/codeql
+ENV PATH="/opt/codeql:${PATH}"
+USER sandbox

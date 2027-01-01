@@ -1,0 +1,77 @@
+{{- $ns := .Release.Namespace -}}
+{{- $g := .Values.global -}}
+sre-agent {{ .Chart.AppVersion }} deployed to namespace "{{ $ns }}" for cluster "{{ $g.clusterName }}".
+
+The chart only creates Kubernetes objects. Everything below must already exist; the
+chart README ("Prerequisites") lists the exact IAM actions, Secret keys and checks.
+
+{{- if $g.strands.enabled }}
+{{- $s := index .Values "strands-agent" }}
+
+strands-agent
+{{- if $g.strands.localGemma }}
+  Local LM Studio at host.docker.internal:1234. Chat history is volatile.
+{{- else }}
+  AWS     Pod Identity role on service account "{{ default "strands-agent" $s.serviceAccount.name }}": Bedrock invoke{{ if $s.remediation.snsTopicArn }}, SNS publish on {{ $s.remediation.snsTopicArn }}{{ end }}
+  Secret  "{{ $s.database.existingSecret }}" (DB_USER, DB_PASSWORD): login of the role the engine creates in the same database
+  Network PostgreSQL {{ $s.database.host | default "<set strands-agent.database.host>" }}:{{ $s.database.port }} reachable from the namespace
+{{- end }}
+{{- if $s.ingress.enabled }}
+  Ingress AWS Load Balancer Controller on the cluster; host {{ $s.ingress.hostname | default "<set strands-agent.ingress.hostname>" }}
+{{- end }}
+{{- end }}
+
+{{- if $g.incidentEngine.enabled }}
+{{- $e := index .Values "incident-engine" }}
+
+incident-engine ({{ $g.incidentEngine.mode }} mode)
+{{- if $e.config.localInMemory }}
+  Local shadow mode uses {{ $e.config.signalQueueUrl | default "inline signals" }}. Restarting the pod clears incidents.
+{{- else }}
+  AWS     Pod Identity role on service account "{{ default "incident-engine" $e.serviceAccount.name }}": SQS Send/Receive/DeleteMessage, ChangeMessageVisibility, GetQueueAttributes on the queue
+  Queue   {{ $e.config.signalQueueUrl | default "<set incident-engine.config.signalQueueUrl>" }}
+  Secret  "{{ $e.config.database.existingSecret }}" (DB_USER, DB_PASSWORD: instance admin login)
+{{- end }}
+{{- if $e.config.strandsDatabaseSecret }}
+  Secret  "{{ $e.config.strandsDatabaseSecret }}" (DB_USER, DB_PASSWORD: role the engine creates for strands-agent)
+{{- end }}
+{{- if $e.config.ado.existingSecret }}
+  Secret  "{{ $e.config.ado.existingSecret }}" (ADO_PAT)
+{{- end }}
+{{- end }}
+
+{{- if index .Values "k8sengine" "enabled" }}
+
+k8sengine
+  No AWS access needed. Reads pods, events and logs through its own ClusterRole; Prometheus at {{ index .Values "k8sengine" "config" "prometheusUrl" }}
+{{- end }}
+
+{{- if $g.mcp.grafana.enabled }}
+
+grafana-mcp: Secret "{{ index .Values "grafana-mcp" "credentials" "existingSecret" }}" (username, password) for {{ index .Values "grafana-mcp" "grafanaUrl" }}
+{{- end }}
+{{- if $g.mcp.azureDevops.enabled }}
+
+azure-devops-mcp: Secret "{{ index .Values "azure-devops-mcp" "credentials" "existingSecret" }}" ({{ index .Values "azure-devops-mcp" "credentials" "secretKey" }})
+{{- end }}
+{{- if $g.mcp.eksHosted.enabled }}
+
+Amazon EKS MCP (hosted): {{ $g.mcp.eksHosted.endpoint }}. strands-agent's IAM role needs eks-mcp:InvokeMcp and eks-mcp:CallReadOnlyTool, and an EKS access entry for cluster {{ $g.clusterName }}.
+{{- end }}
+{{- if $g.k9sTerminal.enabled }}
+
+{{- if $g.k9sTerminal.localAuth }}
+k9s-terminal: local login via k9s-local-auth
+{{- else }}
+k9s-terminal: Secret "{{ index .Values "k9s-terminal" "oidc" "clientSecretName" }}" (key {{ index .Values "k9s-terminal" "oidc" "clientIdKey" }}); ALB {{ index .Values "k9s-terminal" "albArn" }}
+{{- end }}
+
+{{- end }}
+Check the rollout:
+  kubectl -n {{ $ns }} get pods
+{{- if $g.incidentEngine.enabled }}
+  kubectl -n {{ $ns }} exec deploy/incident-engine -- python -c "import urllib.request as u; print(u.urlopen('http://localhost:{{ $g.incidentEngine.port }}/readyz').read().decode())"
+{{- end }}
+{{- if $g.strands.enabled }}
+  kubectl -n {{ $ns }} exec deploy/strands-agent -c strands-agent -- cat /app/BUILD_INFO
+{{- end }}

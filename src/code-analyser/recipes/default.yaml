@@ -1,0 +1,30 @@
+# Recipes for the file source (chart value code-analyser.config.runbooksSource: file); by default the analyser reads runbooks from the
+# incident engine's table instead, where this one is seeded (migration 005). A recipe is the whole permission: the model cannot widen it.
+# `{environment}` is replaced by the incident's environment name. Merging to master deploys through the platform pipeline,
+# so keep these narrow; widening a path or a bound is a code review of this file.
+recipes:
+  - name: oom-memory-increase
+    match:
+      failure_families: [oom]
+      # Platform-owned namespaces only; anything else is the owning team's repository, not this one.
+      namespaces: [monitoring, kyverno, keda, trivy-system, kube-system, azuredevops, sre-agent, cert-manager, external-secrets]
+    paths:
+      allow:
+        - eks/*.tf
+        - eks/files/**
+        - eks/env/{environment}/vars.tfvars
+      deny:
+        - eks/files/grafana/**
+        - eks/docs/**
+    max_files: 2
+    max_changed_lines: 4
+    quantity:
+      resource: memory
+      key_patterns: [memory]
+      max_factor: 2.0
+      absolute_max: 8Gi
+    instructions: |
+      A container of the failing workload is killed for exceeding its memory limit. Find where this repository sets that
+      workload's memory limit (Helm values under eks/files, an inline values block in a .tf file, or a variable in the
+      environment's vars.tfvars) and raise only that value. If a memory request sits next to the limit and is equal to it, raise both.
+      Choose the new value from the evidence: roughly 1.5 times the old limit, rounded to a common size such as 256Mi, 512Mi or 1Gi.

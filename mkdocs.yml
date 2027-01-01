@@ -1,0 +1,71 @@
+site_name: SRE AI Agent
+site_description: Incident analysis, chat and human-approved remediation for Kubernetes on AWS
+docs_dir: docs
+exclude_docs: |
+  *.architecture.json
+  /quickstart.md
+
+extra_css:
+  - stylesheets/extra.css
+
+theme:
+  name: material
+  font:
+    text: Space Grotesk
+    code: JetBrains Mono
+  palette:
+    - scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+    - scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+  features:
+    - navigation.sections
+    - navigation.top
+    - content.code.copy
+    - search.highlight
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+
+nav:
+  - Get started:
+      - Overview: index.md
+      - Deploy to EKS: deploy.md
+  - Operate the platform:
+      - Incident manager: incident-engine.md
+      - Runbooks: runbooks.md
+      - Code analyser: code-analyser.md
+      - Dependency update: renovate.md
+      - CVE Vulnerability fix: vulnerabilities.md
+  - Architecture and controls:
+      - Services and data flow: architecture.md
+      - Agent team and routing: agents.md
+      - Guardrails and approvals: guardrails.md
+      - OpenShell sandbox: openshell.md
+      - PostgreSQL storage: database.md
+  - Reference:
+      - Configuration: configuration.md
+      - HTTP API: api.md
+      - Repository development: development.md

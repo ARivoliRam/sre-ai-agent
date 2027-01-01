@@ -1,0 +1,125 @@
+global:
+  # Used in env vars and labels (UI header, governance metrics).
+  clusterName: ""
+  environment: ""
+
+  # First-party images (strands-sre-agent, strands-ui, k8sengine, incident-engine) resolve to
+  # <registry>/<repository>:<tag>; an empty tag falls back to the chart appVersion.
+  image:
+    registry: ""
+    tag: ""
+
+  # Names of existing pull secrets in the release namespace.
+  imagePullSecrets: []
+
+  strands:
+    # Explicit local shadow mode with LM Studio and volatile state.
+    localGemma: false
+    localModelUrl: http://host.docker.internal:1234/v1
+    localModelId: google/gemma-4-e4b
+    enabled: true
+    port: 8080
+
+  incidentEngine:
+    enabled: false
+    port: 8080
+    # shadow: the engine only records; active: the engine owns tickets and root-cause scheduling.
+    mode: shadow
+
+  # Opens a pull request that fixes the cause of an incident; the incident engine asks it. Needs the engine in active mode.
+  codeAnalyser:
+    githubRepository: ""
+    enabled: false
+    port: 8080
+
+  # Self-hosted Renovate (a CronJob) for the listed repositories of the Azure DevOps project. One central configuration; it opens one
+  # pull request per update and never merges. dryRun true (the default) only logs what it would propose. The code analyser reads these
+  # values to report how Renovate is set up.
+  renovate:
+    enabled: false
+    repositories: []
+    # Cron expression, UTC. Every 30 minutes, so an open pull request is rebased and refreshed soon after another one is merged.
+    schedule: "*/30 * * * *"
+    dryRun: true
+    branchPrefix: "renovate/"
+    # false (the default): the code analyser can only read the job (runs, next run, last log). true: its Role may also create a Job from the
+    # CronJob, so the Code Analyser Agent can start one run when a person asks for it.
+    allowTrigger: false
+    # true (the default) with global.incidentEngine: each run first reads the dependency update runbook (GET /v1/dependency-scope of the
+    # incident engine) and works only on the repositories, paths and ecosystems its scopes name. No runbook: `repositories` above. The engine
+    # cannot be read: the run fails and touches nothing.
+    scopeFromRunbook: true
+
+  k9sTerminal:
+    localAuth: false
+    enabled: false
+
+  # Vulnerability management on top of Trivy Operator: the collector fills the engine's register, the engine opens one ticket per
+  # application (image repository) that has a CVE of tickets.minSeverity or worse: a PBI holding all its CVEs with one child task per
+  # remediation action, inside these limits. Needs global.incidentEngine. Starts in dry run (it records what it would open, opens nothing).
+  # The same values are rendered into the engine's VULNERABILITY_CONFIG; nothing in the UI or the chat can change them.
+  vulnerability:
+    enabled: false
+    dryRun: true
+    scope:
+      # Namespaces are opted in: an empty list reports nothing. Patterns are globs; an exclude wins.
+      namespacesInclude: []
+      namespacesExclude: []
+      imageClasses: [own, third_party, addon]
+      # The register keeps findings from this severity up (counts of every severity are kept); unknown, low, medium, high, critical.
+      registerMinSeverity: high
+    tickets:
+      enabled: true
+      minSeverity: critical
+      maxNewPerDay: 10
+      maxOpen: 50
+      # Narrows the scope for tickets; empty means every namespace in scope.
+      namespaces: []
+      # Names the owner written on an application's ticket: a namespace or image repository pattern (glob) -> team. The most specific
+      # (longest) pattern that matches the namespace or the repository of the application wins; without a match the ticket says no owner.
+      owners: {}
+    # Fix pull requests for CVEs: a person asks for them on the Vulnerabilities page, the engine applies these limits and the code
+    # analyser its runbooks (a runbook for failure family `vulnerability` and a repository map app for the workload are needed).
+    remediation:
+      enabled: false
+      maxPrsPerDay: 3
+      maxOpenPrs: 3
+      cooldownDaysAfterAbandon: 7
+      # Narrows the scope for fix requests; empty means every namespace in scope.
+      namespaces: []
+      # Who may ask on the page (signed-in addresses); empty means every signed-in person.
+      editors: []
+    # A register not completed for this long stops recoveries: a silent collector must not close tickets.
+    staleAfterSeconds: 3600
+    dispatchIntervalSeconds: 300
+
+  mcp:
+    # Resolve MCP service names directly to ready pod addresses.
+    headless: false
+    grafana:
+      enabled: false
+    kubernetes:
+      enabled: false
+    prometheus:
+      enabled: false
+    azureDevops:
+      enabled: false
+    # Second azure-devops-mcp instance (alias azure-devops-mcp-code) for the code analyser: repositories domain, separate PAT,
+    # ingress limited to the analyser pods.
+    azureDevopsCode:
+      enabled: false
+    # The AWS-hosted Amazon EKS MCP server (preview). strands-agent signs each call (SigV4) with its Pod Identity role and the
+    # Kubernetes investigation agent uses it instead of kubernetes-mcp; remediation still uses kubernetes-mcp. Needs the
+    # eks-mcp IAM actions and an EKS access entry for that role (README, Prerequisites).
+    eksHosted:
+      enabled: false
+      # https://eks-mcp.<region>.api.aws/mcp
+      endpoint: ""
+# The AI usage governance dashboard as a ConfigMap for the Grafana dashboard sidecar. Needs the governance metrics in
+# Prometheus and a Grafana datasource with uid `sre-agent-query-log` (Infinity datasource on the strands-agent service)
+# for the query-log table. Off by default: enable it where the chart is the only owner of the dashboard.
+grafanaDashboard:
+  enabled: false
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"

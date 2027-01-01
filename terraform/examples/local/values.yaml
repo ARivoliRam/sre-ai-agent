@@ -1,0 +1,24 @@
+global:
+  clusterName: docker-desktop
+  environment: local
+  image:
+    registry: localhost:8082/docker-local
+    tag: dev
+  strands:
+    enabled: false
+  incidentEngine:
+    enabled: true
+    mode: shadow
+
+k8sengine:
+  image:
+    pullPolicy: Never
+  config:
+    prometheusUrl: ""
+    strandsIntegrationEnabled: false
+
+incident-engine:
+  image:
+    pullPolicy: Never
+  config:
+    localInMemory: true

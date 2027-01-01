@@ -1,0 +1,89 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "sre-agent.name" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "sre-agent.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "sre-agent.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "sre-agent.selectorLabels" . | nindent 8 }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      securityContext:
+        {{- include "sre-agent.podSecurityContext" . | nindent 8 }}
+      {{- include "sre-agent.scheduling" . | nindent 6 }}
+      containers:
+        - name: {{ .Chart.Name }}
+          image: {{ include "sre-agent.image" (dict "root" . "image" .Values.image "globalRegistry" true) | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- include "sre-agent.containerSecurityContext" . | nindent 12 }}
+          # mcp-proxy runs the image's own `mcp-server-azuredevops` as a stdio child and serves it over SSE on :8080 (not `npx`: npm 11 ignores
+          # the global install and fetches the package from the registry at every start). The PAT is read from a mounted file and
+          # forwarded to the child with --pass-environment.
+          command:
+            - /bin/sh
+            - -c
+            - 'export PERSONAL_ACCESS_TOKEN="$(cat /etc/secrets/azure-devops-pat/token)" && exec mcp-proxy "$@"'
+            - --
+          args:
+            - "--port"
+            - "8080"
+            - "--host"
+            - "0.0.0.0"
+            - "--pass-environment"
+            - "--"
+            - "mcp-server-azuredevops"
+            - {{ required "azure-devops-mcp.organization is required" .Values.organization | quote }}
+            - "--authentication"
+            - "pat"
+            {{- if .Values.domains }}
+            - "-d"
+            {{- range (splitList "," .Values.domains) }}
+            - {{ . | quote }}
+            {{- end }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: 8080
+          # The server keeps a small cache under $HOME, which must be writable.
+          env:
+            - name: HOME
+              value: /tmp
+          volumeMounts:
+            - name: azure-devops-mcp-pat
+              mountPath: /etc/secrets/azure-devops-pat
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+          readinessProbe:
+            tcpSocket:
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: azure-devops-mcp-pat
+          secret:
+            secretName: {{ required "azure-devops-mcp.credentials.existingSecret is required" .Values.credentials.existingSecret }}
+            items:
+              - key: {{ .Values.credentials.secretKey }}
+                path: token
+        - name: tmp
+          emptyDir: {}

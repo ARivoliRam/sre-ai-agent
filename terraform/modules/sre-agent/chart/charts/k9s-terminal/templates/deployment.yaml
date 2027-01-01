@@ -1,0 +1,170 @@
+{{- $image := include "sre-agent.image" (dict "root" . "image" .Values.image "globalRegistry" true) -}}
+{{- $local := .Values.global.k9sTerminal.localAuth | default false -}}
+{{- if and $local (or (ne .Values.global.environment "local") (not .Values.global.strands.localGemma) (not .Values.global.strands.enabled)) -}}
+{{- fail "localAuth requires local Strands with localGemma" -}}
+{{- end -}}
+{{- $secretName := .Values.oidc.clientSecretName -}}
+{{- if not $local -}}
+{{- $secretName = required "k9s-terminal.oidc.clientSecretName is required" .Values.oidc.clientSecretName -}}
+{{- end -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "sre-agent.name" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "sre-agent.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "sre-agent.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "k9s-terminal.podLabels" . | nindent 8 }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "sre-agent.name" . }}
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        {{- include "sre-agent.podSecurityContext" . | nindent 8 }}
+      {{- include "sre-agent.imagePullSecrets" . | nindent 6 }}
+      {{- include "sre-agent.scheduling" . | nindent 6 }}
+      containers:
+        - name: terminal
+          image: {{ $image | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- include "sre-agent.containerSecurityContext" . | nindent 12 }}
+          ports:
+            - name: terminal
+              containerPort: 7681
+          {{- if $local }}
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              sed 's/set-context terminal/set-context docker-desktop/;s/use-context terminal/use-context docker-desktop/;s/--context terminal/--context docker-desktop/' /usr/local/bin/k9s-session > /tmp/local-session
+              exec ttyd --interface 127.0.0.1 --port 7681 --base-path /k9s --writable --check-origin --max-clients 4 --ping-interval 30 /bin/sh /tmp/local-session
+          {{- end }}
+          env:
+            - name: TERMINAL_SESSION_SECONDS
+              value: {{ .Values.sessionSeconds | quote }}
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: "1", memory: 512Mi }
+          readinessProbe:
+            exec:
+              command: ["python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7681/k9s/', timeout=2)"]
+            timeoutSeconds: 3
+          livenessProbe:
+            exec:
+              command: ["python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7681/k9s/', timeout=2)"]
+            timeoutSeconds: 3
+          volumeMounts:
+            - name: sessions
+              mountPath: /tmp
+            - name: kube-api-access
+              mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+              readOnly: true
+        {{- if not $local }}
+        - name: auth
+          image: {{ $image | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["python3", "-B", "/opt/k9s-terminal/auth.py"]
+          securityContext:
+            {{- include "sre-agent.containerSecurityContext" . | nindent 12 }}
+          ports:
+            - name: auth
+              containerPort: 7682
+          env:
+            - name: EXPECTED_ALB_ARN
+              value: {{ required "k9s-terminal.albArn is required" .Values.albArn | quote }}
+            - name: EXPECTED_OIDC_ISSUER
+              value: {{ required "k9s-terminal.oidc.issuer is required" .Values.oidc.issuer | quote }}
+            - name: EXPECTED_OIDC_CLIENT
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName }}
+                  key: {{ .Values.oidc.clientIdKey }}
+          resources:
+            requests: { cpu: 25m, memory: 64Mi }
+            limits: { cpu: 500m, memory: 128Mi }
+          readinessProbe:
+            exec:
+              command: ["python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7682/healthz', timeout=2)"]
+            timeoutSeconds: 3
+          livenessProbe:
+            exec:
+              command: ["python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7682/healthz', timeout=2)"]
+            timeoutSeconds: 3
+        {{- end }}
+        - name: gateway
+          image: {{ $image | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- if $local }}
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              sed -e '/location = \/_auth {/,/^    }/d' \
+                  -e 's@auth_request /_auth;@auth_basic "Local K9s"; auth_basic_user_file /etc/k9s/htpasswd; proxy_set_header Authorization "";@' \
+                  /etc/nginx/nginx.conf > /tmp/local.conf
+              grep -q 'auth_basic_user_file' /tmp/local.conf
+              exec nginx -c /tmp/local.conf -g 'daemon off;'
+          {{- else }}
+          command: ["nginx", "-g", "daemon off;"]
+          {{- end }}
+          securityContext:
+            {{- include "sre-agent.containerSecurityContext" . | nindent 12 }}
+          ports:
+            - name: gateway
+              containerPort: 7680
+          resources:
+            requests: { cpu: 25m, memory: 32Mi }
+            limits: { cpu: 250m, memory: 64Mi }
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: gateway
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: gateway
+          volumeMounts:
+            - name: gateway-tmp
+              mountPath: /tmp
+            {{- if $local }}
+            - name: local-auth
+              mountPath: /etc/k9s
+              readOnly: true
+            {{- end }}
+      volumes:
+        {{- if $local }}
+        - name: local-auth
+          secret:
+            secretName: k9s-local-auth
+        {{- end }}
+        - name: sessions
+          emptyDir:
+            sizeLimit: 256Mi
+        - name: gateway-tmp
+          emptyDir:
+            sizeLimit: 16Mi
+        - name: kube-api-access
+          projected:
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  expirationSeconds: 3600
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - key: ca.crt
+                      path: ca.crt

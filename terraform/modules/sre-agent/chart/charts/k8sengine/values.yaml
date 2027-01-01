@@ -1,0 +1,58 @@
+fullnameOverride: ""
+# Gate for this subchart (the umbrella chart reads it as a dependency condition).
+enabled: true
+replicaCount: 1
+
+image:
+  # `ref` is a complete image reference and wins over the fields below.
+  ref: ""
+  # Empty registry and tag fall back to global.image.registry, global.image.tag and the chart appVersion.
+  registry: ""
+  repository: k8sengine
+  tag: ""
+  digest: ""
+  pullPolicy: Always
+
+serviceAccount:
+  # k8sengine needs no AWS access; this only renames the service account.
+  name: ""
+
+rbac:
+  # Defaults to <global.clusterName>-k8sengine.
+  clusterRoleName: ""
+
+# Becomes the k8sengine-config ConfigMap (container env). STRANDS_* and INCIDENT_ENGINE_URL are derived from `global`.
+config:
+  prometheusUrl: http://kube-prometheus-stack-prometheus.monitoring.svc:9090
+  watchAllNamespaces: true
+  # Pods matching this selector stay out of the incident pipeline.
+  ignoreLabelSelector: "sre-agent.io/ignore!=true"
+  pollIntervalSeconds: 30
+  reviewIntervalSeconds: 300
+  # Minimum severity reported: info, warning or critical.
+  incidentMinSeverity: warning
+  enableLogContextOnIncident: true
+  # Send incidents to strands-agent's /analyze and /issues/review. Forced off while the incident engine is active.
+  strandsIntegrationEnabled: true
+  logErrorScanEnabled: false
+  logErrorScanTailLines: 200
+  # Empty lists scan every watched namespace / every pod.
+  logErrorScanNamespaces: []
+  logErrorScanWorkloads: []
+  logErrorWarningPatterns: "ERROR,Exception,Traceback,Unhandled exception,Error:"
+  logErrorCriticalPatterns: "FATAL,panic:,OutOfMemoryError,Segmentation fault"
+  # Comma-separated regexes for benign log lines to skip before warning/critical matching.
+  logErrorExcludePatterns: ""
+  # Max incidents per workload per UTC day; 0 means unlimited.
+  incidentRateLimitPerDay: 0
+  crashLoopGraceSeconds: 120
+  pendingGraceSeconds: 180
+
+resources:
+  requests: { cpu: 100m, memory: 256Mi }
+  limits: { cpu: 500m, memory: 512Mi }
+
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

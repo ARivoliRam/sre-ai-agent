@@ -1,0 +1,57 @@
+{{- if not .Values.global.incidentEngine.enabled }}
+{{- fail "vuln-collector reports to the incident engine: set global.incidentEngine.enabled" }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "sre-agent.name" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "sre-agent.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "sre-agent.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "sre-agent.selectorLabels" . | nindent 8 }}
+      annotations:
+        # envFrom does not roll pods on its own.
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "vuln-collector.serviceAccountName" . }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        {{- include "sre-agent.podSecurityContext" . | nindent 8 }}
+      {{- include "sre-agent.imagePullSecrets" . | nindent 6 }}
+      {{- include "sre-agent.scheduling" . | nindent 6 }}
+      containers:
+        - name: {{ .Chart.Name }}
+          image: {{ include "sre-agent.image" (dict "root" . "image" .Values.image "globalRegistry" true "globalTag" true) | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- include "sre-agent.containerSecurityContext" . | nindent 12 }}
+          envFrom:
+            - configMapRef:
+                name: vuln-collector-config
+          # No HTTP server: every pass touches a heartbeat file, so a hang is caught as well as a crash.
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", 'test $(( $(date +%s) - $(stat -c %Y /tmp/vuln-collector-heartbeat 2>/dev/null || echo 0) )) -lt {{ max 900 (mul 3 (int .Values.config.scanIntervalSeconds)) }}']
+            initialDelaySeconds: 30
+            periodSeconds: 60
+            failureThreshold: 3
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: tmp
+          emptyDir: {}

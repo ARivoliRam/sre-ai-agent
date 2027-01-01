@@ -1,0 +1,62 @@
+fullnameOverride: ""
+# State lives in PostgreSQL, so replicas are interchangeable (timers use SKIP LOCKED, correlation uses advisory locks).
+replicaCount: 1
+
+image:
+  # `ref` is a complete image reference and wins over the fields below.
+  ref: ""
+  # Empty registry and tag fall back to global.image.registry, global.image.tag and the chart appVersion.
+  registry: ""
+  repository: incident-engine
+  tag: ""
+  digest: ""
+  pullPolicy: Always
+
+serviceAccount:
+  # Pod Identity associates the AWS role (SQS access) with this service account name.
+  name: ""
+
+# The port and mode come from global.incidentEngine.
+config:
+  # Local shadow testing only. Inline or Moto SQS transport. State is lost on restart.
+  localInMemory: false
+  awsRegion: ""
+  # SQS queue that buffers incoming signals (the dead-letter queue is configured on the queue itself).
+  signalQueueUrl: ""
+
+  database:
+    host: ""
+    port: 5432
+    name: ""
+    # Secret with keys DB_USER and DB_PASSWORD: the instance admin login. The engine creates the strands-agent role with it.
+    existingSecret: incident-engine-db
+  # Secret with keys DB_USER and DB_PASSWORD for the strands-agent role. Empty when strands-agent is not deployed.
+  strandsDatabaseSecret: ""
+
+  # Runbooks (what the code analyser may change) are kept in the engine's database and edited from the Ask AI page. Writes need this
+  # token; strands-agent holds the same one. Secret with key RUNBOOK_API_TOKEN. Empty keeps the runbook API read-only.
+  runbookTokenSecret: ""
+
+  # Ticket delivery needs the organization, the project and the PAT secret.
+  ado:
+    organization: ""
+    project: ""
+    resolvedState: Done
+    reopenedState: Approved
+    # Resolution the Bug type requires when it moves to the resolved state.
+    resolution: Cannot Reproduce
+    # Secret with key ADO_PAT holding the raw PAT.
+    existingSecret: ""
+
+# Optional complete policy document (see policy/default.yaml in the image). When empty the engine uses the default
+# baked into the image; when set it is mounted over it.
+policy: {}
+
+resources:
+  requests: { cpu: 50m, memory: 128Mi }
+  limits: { cpu: 500m, memory: 384Mi }
+
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

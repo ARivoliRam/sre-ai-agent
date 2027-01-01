@@ -1,0 +1,6 @@
+apiVersion: v2
+name: azure-devops-mcp
+description: Azure DevOps MCP server (@azure-devops/mcp) bridged from stdio to SSE with mcp-proxy.
+type: application
+version: 4.21.0
+appVersion: "4.21.0"

@@ -1,0 +1,29 @@
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    memory: 512Mi
+
+global:
+  image:
+    registry: ${image_registry}
+%{ if mirrored ~}
+
+# Images copied by files/openshell/mirror.sh keep the tag of the chart version and live in flat ECR repositories.
+gateway:
+  image:
+    repository: openshell-gateway
+supervisor:
+  image:
+    repository: openshell-supervisor
+sandboxRuntime:
+  image:
+    repository: openshell-sandbox
+%{ endif ~}
+
+server:
+  # Block storage for the gateway database and for each sandbox workspace (the cluster default may be absent or not block-backed).
+  dataStorageClass: ${storage_class}
+  workspaceStorageClass: ${storage_class}
+  workspaceDefaultStorageSize: 1Gi

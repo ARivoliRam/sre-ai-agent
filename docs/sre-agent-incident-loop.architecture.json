@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Incident Resolution Loop",
+    "locale": "en",
+    "output": "sre-agent-incident-loop.html",
+    "animation": "trace",
+    "quality_profile": "showcase"
+  },
+  "components": [
+    {"id": "workloads", "type": "cloud", "label": "Kubernetes Workloads", "sublabel": "Pods on EKS", "tag": "fix target", "pos": [1110, 60], "size": [210, 80]},
+    {"id": "signals", "type": "backend", "label": "Signals", "sublabel": "k8sengine + Alertmanager", "pos": [40, 300], "size": [190, 80]},
+    {"id": "exceptions", "type": "database", "label": "Exception Runbook", "sublabel": "known noise is ignored", "tag": "central rules", "pos": [310, 300], "size": [190, 80]},
+    {"id": "engine", "type": "backend", "label": "Incident Engine", "sublabel": "correlate, confirm, ticket", "tag": "owns tickets", "pos": [580, 300], "size": [190, 80]},
+    {"id": "team", "type": "backend", "label": "Agent Team", "sublabel": "Prime + specialists", "tag": "Amazon Bedrock", "pos": [850, 300], "size": [190, 80]},
+    {"id": "approval", "type": "security", "label": "Human Approval", "sublabel": "approve, reject or merge", "tag": "a person decides", "pos": [1120, 300], "size": [190, 80]},
+    {"id": "analyser", "type": "backend", "label": "Code Analyser", "sublabel": "runbooks + repository map", "tag": "opens pull requests", "pos": [580, 470], "size": [190, 80]}
+  ],
+  "connections": [
+    {"id": "workloads-to-signals", "from": "workloads", "to": "signals", "label": "health signals", "fromSide": "left", "toSide": "top"},
+    {"id": "signals-to-exceptions", "from": "signals", "to": "exceptions", "label": "signals"},
+    {"id": "exceptions-to-engine", "from": "exceptions", "to": "engine", "label": "not noise"},
+    {"id": "engine-to-team", "from": "engine", "to": "team", "label": "/investigate", "variant": "emphasis"},
+    {"id": "team-to-approval", "from": "team", "to": "approval", "label": "proposed fix", "variant": "emphasis"},
+    {"id": "approval-to-workloads", "from": "approval", "to": "workloads", "label": "approved patch", "variant": "security", "fromSide": "top", "toSide": "bottom"},
+    {"id": "team-to-engine", "from": "team", "to": "engine", "label": "findings into the ticket", "variant": "dashed", "fromSide": "top", "toSide": "top"},
+    {"id": "engine-to-analyser", "from": "engine", "to": "analyser", "label": "code_change", "variant": "emphasis", "fromSide": "bottom", "toSide": "top", "labelDy": 24},
+    {"id": "analyser-to-approval", "from": "analyser", "to": "approval", "label": "reviewed pull request", "variant": "security", "fromSide": "right", "toSide": "bottom"}
+  ],
+  "cards": [
+    {"dot": "cyan", "title": "Detect", "items": ["k8sengine polls pod health, events and logs", "Alertmanager pushes firing alerts", "The exception runbook drops known noise; the engine merges the rest into one incident"]},
+    {"dot": "violet", "title": "Explain", "items": ["The engine asks for one analysis per confirmed incident", "Prime hands it to the Incident Manager and the specialists"]},
+    {"dot": "amber", "title": "Fix", "items": ["A person approves the proposed command, limited to the approved namespace", "For failures a runbook covers, the code analyser opens a pull request in the mapped repository", "The incident resolves once signals stay healthy"]}
+  ]
+}

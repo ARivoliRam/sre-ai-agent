@@ -1,0 +1,6 @@
+apiVersion: v2
+name: k8sengine
+description: k8sengine - polls pod health, events, metrics and logs and reports incidents to the incident engine and strands agent.
+type: application
+version: 4.21.0
+appVersion: "4.21.0"

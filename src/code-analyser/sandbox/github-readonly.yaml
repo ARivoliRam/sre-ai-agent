@@ -1,0 +1,20 @@
+id: github-readonly
+display_name: TARS GitHub clone
+description: Fetch the TARS demo repository
+category: source_control
+credentials:
+  - name: pat
+    description: Fine-grained token with read-only repository contents
+    env_vars: [GITHUB_TOKEN]
+    required: true
+    auth_style: basic
+    header_name: authorization
+endpoints:
+  - host: github.com
+    port: 443
+    protocol: rest
+    enforcement: enforce
+    rules:
+      - allow: {method: GET, path: "/ARivoliRam/sre-ai-agent.git/info/refs"}
+      - allow: {method: POST, path: "/ARivoliRam/sre-ai-agent.git/git-upload-pack"}
+binaries: [/usr/bin/git, /usr/lib/git-core/git-remote-https]

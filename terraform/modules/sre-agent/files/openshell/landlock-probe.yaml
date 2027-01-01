@@ -1,0 +1,109 @@
+# Step 1 of the OpenShell rollout: can a staging node run the sandbox boundary? OpenShell needs Landlock ABI >= 3 (Linux 6.2+, enabled) and
+# seccomp user notification, both usable without added capabilities, and fails closed otherwise.
+# Run it once in a scratch namespace of STAGING (pass --context explicitly), read the result, then delete the namespace:
+#   kubectl --context eks-demo create namespace openshell-probe
+#   kubectl --context eks-demo -n openshell-probe apply -f landlock-probe.yaml
+#   kubectl --context eks-demo -n openshell-probe logs -l app=landlock-probe --tail=-1 --prefix
+#   kubectl --context eks-demo delete namespace openshell-probe
+# Jobs, not bare pods: the Kyverno policy workloads-must-run-on-workload-nodegroup fails closed on a pod without ownerReferences.
+# Two jobs: the first runs with the RuntimeDefault seccomp profile (it can block the landlock syscalls), the second unconfined.
+# The sandbox needs at least the one that matches how the OpenShell pods are scheduled; PASS on both is the safe answer.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: landlock-probe-runtimedefault
+  labels:
+    app: landlock-probe
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 900
+  template:
+    metadata:
+      labels:
+        app: landlock-probe
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: probe
+          image: docker.io/library/python:3.12-slim
+          command: ["python3", "-c"]
+          args:
+            - |
+              import ctypes, os, platform, sys
+              libc = ctypes.CDLL(None, use_errno=True)
+              arch = platform.machine()
+              sys_seccomp = {"x86_64": 317, "aarch64": 277}[arch]
+              abi = libc.syscall(444, None, 0, 1)  # landlock_create_ruleset(NULL, 0, LANDLOCK_CREATE_RULESET_VERSION)
+              abi_err = ctypes.get_errno()
+              sizes = (ctypes.c_uint16 * 3)()
+              seccomp_rc = libc.syscall(sys_seccomp, 3, 0, ctypes.byref(sizes))  # SECCOMP_GET_NOTIF_SIZES
+              seccomp_err = ctypes.get_errno()
+              print("kernel", platform.release(), arch)
+              print("landlock_abi", abi if abi >= 0 else "unavailable (%s)" % os.strerror(abi_err))
+              print("seccomp_user_notif", "ok" if seccomp_rc == 0 else "unavailable (%s)" % os.strerror(seccomp_err))
+              ok = abi >= 3 and seccomp_rc == 0
+              print("RESULT", "PASS" if ok else "FAIL (needs landlock ABI >= 3 and seccomp user notification)")
+              sys.exit(0 if ok else 1)
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 64Mi }
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: landlock-probe-unconfined
+  labels:
+    app: landlock-probe
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 900
+  template:
+    metadata:
+      labels:
+        app: landlock-probe
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: Unconfined
+      containers:
+        - name: probe
+          image: docker.io/library/python:3.12-slim
+          command: ["python3", "-c"]
+          args:
+            - |
+              import ctypes, os, platform, sys
+              libc = ctypes.CDLL(None, use_errno=True)
+              arch = platform.machine()
+              sys_seccomp = {"x86_64": 317, "aarch64": 277}[arch]
+              abi = libc.syscall(444, None, 0, 1)  # landlock_create_ruleset(NULL, 0, LANDLOCK_CREATE_RULESET_VERSION)
+              abi_err = ctypes.get_errno()
+              sizes = (ctypes.c_uint16 * 3)()
+              seccomp_rc = libc.syscall(sys_seccomp, 3, 0, ctypes.byref(sizes))  # SECCOMP_GET_NOTIF_SIZES
+              seccomp_err = ctypes.get_errno()
+              print("kernel", platform.release(), arch)
+              print("landlock_abi", abi if abi >= 0 else "unavailable (%s)" % os.strerror(abi_err))
+              print("seccomp_user_notif", "ok" if seccomp_rc == 0 else "unavailable (%s)" % os.strerror(seccomp_err))
+              ok = abi >= 3 and seccomp_rc == 0
+              print("RESULT", "PASS" if ok else "FAIL (needs landlock ABI >= 3 and seccomp user notification)")
+              sys.exit(0 if ok else 1)
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 64Mi }

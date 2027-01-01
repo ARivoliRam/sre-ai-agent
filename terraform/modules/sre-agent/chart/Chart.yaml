@@ -1,0 +1,48 @@
+apiVersion: v2
+name: sre-agent
+description: SRE agent platform - k8sengine (pod-health detector), incident-engine (incident lifecycle), strands-agent (Bedrock analyst and Ask AI UI) and the MCP servers they use.
+type: application
+version: 4.21.0
+appVersion: "4.21.0"
+# Subcharts live in charts/ and read cross-component facts from `global`; they are not installable on their own.
+dependencies:
+  - name: k8sengine
+    version: 4.21.0
+    condition: k8sengine.enabled
+  - name: incident-engine
+    version: 4.21.0
+    condition: global.incidentEngine.enabled
+  - name: strands-agent
+    version: 4.21.0
+    condition: global.strands.enabled
+  - name: grafana-mcp
+    version: 4.21.0
+    condition: global.mcp.grafana.enabled
+  - name: kubernetes-mcp
+    version: 4.21.0
+    condition: global.mcp.kubernetes.enabled
+  - name: prometheus-mcp
+    version: 4.21.0
+    condition: global.mcp.prometheus.enabled
+  - name: azure-devops-mcp
+    version: 4.21.0
+    condition: global.mcp.azureDevops.enabled
+  # A second instance with the repositories domain and its own PAT, reachable by the code analyser only.
+  - name: azure-devops-mcp
+    alias: azure-devops-mcp-code
+    version: 4.21.0
+    condition: global.mcp.azureDevopsCode.enabled
+  - name: code-analyser
+    version: 4.21.0
+    condition: global.codeAnalyser.enabled
+  # Self-hosted Renovate for the repositories listed in global.renovate; the code analyser's agent reports on its pull requests.
+  - name: renovate
+    version: 4.21.0
+    condition: global.renovate.enabled
+  - name: k9s-terminal
+    version: 4.21.0
+    condition: global.k9sTerminal.enabled
+  # Reads the running images and Trivy Operator's reports into the incident engine's vulnerability register.
+  - name: vuln-collector
+    version: 4.21.0
+    condition: global.vulnerability.enabled
