@@ -19,6 +19,8 @@ This product repository contains the web UI, agent API, monitoring and remediati
 
 [Prerequisites](#prerequisites) · [Run locally](#quick-start) · [Deploy on AWS](#deploy-on-aws) · [Explore the architecture](docs/architecture.md) · [Release notes](CHANGELOG.md)
 
+![T.A.R.S. demo showing the chat interface, cluster health, and active incidents](docs/img/tars-demo.gif)
+
 ## What T.A.R.S. can do
 
 - **Investigate incidents.** Ask TARS why a workload is failing. It groups related alerts and uses logs, metrics, and Kubernetes events to explain likely causes.
