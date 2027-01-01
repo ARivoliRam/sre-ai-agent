@@ -35,9 +35,9 @@ Choose the setup that matches what you want to try.
 
 | Setup | What you need |
 | --- | --- |
-| [Local API and UI preview](#quick-start) | Git and Python 3.10+ with `pip` and `venv` on macOS, Linux, or WSL 2. Use LM Studio, Ollama, or [Amazon Bedrock](#amazon-bedrock) for chat. You can explore the UI without a cluster or AWS credentials. |
+| [Local API and UI preview](#quick-start) | Git and Python 3.10+ with `pip` and `venv` on macOS, Linux, or WSL 2. Use LM Studio, Ollama, or [Amazon Bedrock (optional)](#amazon-bedrock-optional) for chat. You can explore the UI without a cluster or AWS credentials. |
 | [Local Kubernetes on Docker Desktop](terraform/examples/local/README.md) | Docker Desktop with Kubernetes enabled, the `docker-desktop` context, `kubectl`, Terraform, and the local container images. This example runs the poller and incident engine in memory, without the UI or ticket delivery. |
-| [Amazon EKS deployment](docs/deploy.md) | An existing cluster with the EKS Pod Identity Agent, Terraform, `kubectl`, and access to the container registry. The Terraform module provisions PostgreSQL, Amazon SQS, and IAM roles. Enable Amazon Bedrock model access for Ask TARS. |
+| [Amazon EKS deployment](docs/deploy.md) (optional) | An existing EKS cluster with the EKS Pod Identity Agent, Terraform, `kubectl`, and access to the container registry. The Terraform module provisions PostgreSQL, Amazon SQS, and IAM roles. Enable Amazon Bedrock model access for Ask TARS. |
 
 For a standalone Helm installation, use Helm 3.x and prepare the [cluster resources, AWS services, and secrets](terraform/modules/sre-agent/chart/README.md#prerequisites) before installing the chart.
 
@@ -73,7 +73,7 @@ curl -fsS "$LOCAL_LLM_BASE_URL/models"
 
 Check that the response lists `qwen3:4b`, then continue in the same terminal so the API inherits both settings.
 
-### Amazon Bedrock
+### Amazon Bedrock (optional)
 
 To run the API and UI on your machine with inference in AWS, choose a Bedrock model or inference profile that supports tool use in your Region. Your AWS identity needs permission for [Converse](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_Converse.html) and [ConverseStream](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ConverseStream.html). Chat requests send data to AWS and may incur charges.
 
